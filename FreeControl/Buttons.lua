@@ -21,7 +21,8 @@ ns.Buttons = Buttons
 
 Buttons.action = {} -- [set][index] = visible action button
 Buttons.proxy = {}  -- [set][index] = key button
-Buttons.role = {}   -- [index] = stand-in shown for a no-trigger button that is not an action slot
+Buttons.role = {}   -- main layer's command widgets
+Buttons.layerRole = { [0] = Buttons.role }
 
 local ART = ns.ART
 local ICON_INSET = 2       -- the icon starts just under the inner edge of the rim
@@ -203,8 +204,10 @@ local ShowTooltip
 -- the glow. On a client that seals what is in a slot, neither is known while it does.
 local function ReadAction(fc)
 	local item, spell
+	fc.isMacro = false
 	if fc.hasAction then
 		local kind, id, subKind = GetActionInfo(fc.slot)
+		fc.isMacro = not ns.IsSealed(kind) and kind == "macro"
 		if id and not ns.IsSealed(id) then
 			if kind == "item" then
 				item = id
@@ -409,6 +412,9 @@ end
 -- one in this stance alone.
 local function OwnSlot(button)
 	local fc = button.fc
+	if fc.set == Layout.SET_NONE and ns.Bindings.header:GetAttribute("fc-active-main-form") then
+		return fc.slot
+	end
 	if fc.group and FollowedPage() then
 		return OwnSlots(fc)[FollowedStance()]
 	end
@@ -466,13 +472,16 @@ end
 function ShowTooltip(button)
 	local fc = button.fc
 	GameTooltip_SetDefaultAnchor(GameTooltip, button)
-	if fc.hasAction and GameTooltip:SetAction(fc.slot) then
+	if fc.hasAction then
+		-- SetAction reports whether the tooltip needs a cooldown refresh. Macro sequences
+		-- can also change while hovered, including when their reset timer expires.
+		local refresh = GameTooltip:SetAction(fc.slot)
 		GameTooltip:AddLine(Layout.GetButtonName(fc.set, fc.index), 0.37, 0.84, 1)
 		if OwnSlot(button) ~= fc.slot then
 			GameTooltip:AddLine("A stance or form you put on this button elsewhere. It shows here because this stance has nothing of its own on the button: drop something on it to give it that.", 0.6, 0.6, 0.6, true)
 		end
 		GameTooltip:Show()
-		button.UpdateTooltip = ShowTooltip -- the tooltip calls this while it stays up (cooldown text)
+		button.UpdateTooltip = (refresh or fc.isMacro) and ShowTooltip or nil
 	else
 		GameTooltip:SetText(Layout.GetButtonName(fc.set, fc.index), 0.37, 0.84, 1)
 		GameTooltip:AddLine("Empty. Drop a spell, item or macro here.", 1, 1, 1, true)
@@ -534,6 +543,7 @@ local watchRoleKeys = false
 
 local animator = CreateFrame("Frame")
 animator:Hide()
+local CUE_EVERY, sinceCues = 0.25, 0 -- how often the Interact button's picture is looked at again
 
 local function ApplyPress(frame, amount)
 	local fc = frame.fc
@@ -566,9 +576,9 @@ end
 -- to that command: no click passes through this addon, so the key itself is watched (Blizzard's
 -- ClassActionFlyout watches its own combination the same way).
 local function WatchRoleKeys()
-	for index, widget in pairs(Buttons.role) do
+	for index, widget in ipairs(Buttons.layerRole[activeSet]) do
 		if widget:IsShown() then
-			Press(widget, "keyDown", activeSet == 0 and IsKeyDown(ns.db.keys[index]))
+			Press(widget, "keyDown", IsKeyDown(ns.db.keys[index]))
 		end
 	end
 end
@@ -584,6 +594,11 @@ animator:SetScript("OnUpdate", function(self, elapsed)
 			local left = 1 - age / RELEASE_TIME
 			ApplyPress(frame, left * left) -- quick at first, settling at the end
 		end
+	end
+	sinceCues = sinceCues + elapsed
+	if sinceCues >= CUE_EVERY then
+		sinceCues = 0
+		ns.Try(Buttons.UpdateInteractCues, Buttons)
 	end
 	if watchRoleKeys then
 		WatchRoleKeys()
@@ -796,20 +811,23 @@ local function CreateKeyButton(set, index, button)
 end
 
 ---------------------------------------------------------------------------
--- Stand-ins for no-trigger buttons that run a command or are left alone
+-- Stand-ins for buttons that run a command or are left alone
 ---------------------------------------------------------------------------
 local function RoleTooltip(widget)
-	local index = widget.fc.index
-	local kind, command = Layout.ParseRole(ns.db.roles[index])
+	local set, index = widget.fc.set, widget.fc.index
+	local spell = set == 0 and Layout.GetActiveMainFormSpell()
+	local kind, command = Layout.ParseRole(Layout.GetRole(set, index, spell))
 	GameTooltip_SetDefaultAnchor(GameTooltip, widget)
-	GameTooltip:SetText(Layout.GetButtonName(0, index), 0.37, 0.84, 1)
+	GameTooltip:SetText(Layout.GetButtonName(set, index), 0.37, 0.84, 1)
 	if kind == "cmd" then
 		GameTooltip:AddLine(Layout.GetCommandInfo(command), 1, 1, 1, true)
 		if command == Layout.CURSOR_COMMAND then
 			GameTooltip:AddLine(("Press it to bring the mouse pointer out, and again to put it away. The right stick moves the pointer; %s."):format(ns.Mouse:DescribeClicks()), 0.8, 0.8, 0.8, true)
 		elseif Layout.GetCommandForm(command) then
-			GameTooltip:AddLine("This button changes to that stance or form on every page and in every stance: nothing on the bar can cover it.", 0.8, 0.8, 0.8, true)
+			GameTooltip:AddLine("This button changes to that stance or form whenever this layout is active.", 0.8, 0.8, 0.8, true)
 		end
+	elseif kind == "none" then
+		GameTooltip:AddLine("Nothing assigned on this layout.", 1, 1, 1, true)
 	else
 		local bound = GetBindingAction(ns.db.keys[index], true)
 		if bound and bound ~= "" then
@@ -822,11 +840,12 @@ local function RoleTooltip(widget)
 	GameTooltip:Show()
 end
 
-local function CreateRoleWidget(index, parent)
-	local widget = CreateFrame("Button", nil, parent)
+local function CreateRoleWidget(set, index, parent)
+	local widget = CreateFrame("Button", nil, parent, "SecureFrameTemplate")
 	widget:SetSize(Layout.BUTTON_SIZE, Layout.BUTTON_SIZE)
 	widget:SetPoint("CENTER", parent, "CENTER", unpack(Layout.BUTTON_OFFSET[index]))
-	widget.fc = { index = index, round = Layout.IsRound(index) }
+	widget.fc = { set = set, index = index, round = Layout.IsRound(index) }
+	widget:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	-- Its icon is a ring that reaches the edge of the picture: trimmed, the ring would be cut.
 	AddArt(widget, widget.fc.round, true)
 	-- A bright ring while what the button switches is on: the mouse pointer being out.
@@ -836,6 +855,23 @@ local function CreateRoleWidget(index, parent)
 	lit:SetAlpha(0)
 	widget.fc.lit = lit
 	widget.fc.pressParts[#widget.fc.pressParts + 1] = { texture = lit, crop = 0 }
+	-- What Interact would do right now, drawn over the button's own symbol (UpdateInteractCue): a
+	-- dark disc inside the ring, or the attack's own icon, and on the disc the game's picture for
+	-- the thing in reach.
+	local inset = Layout.BUTTON_SIZE * 0.2
+	local disc = widget:CreateTexture(nil, "ARTWORK", nil, 0)
+	disc:SetPoint("TOPLEFT", inset, -inset)
+	disc:SetPoint("BOTTOMRIGHT", -inset, inset)
+	local discMask = widget:CreateMaskTexture()
+	discMask:SetTexture(ART .. "Round-Mask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	discMask:SetAllPoints(disc)
+	disc:AddMaskTexture(discMask)
+	disc:Hide()
+	local cue = widget:CreateTexture(nil, "ARTWORK", nil, 1)
+	cue:SetPoint("TOPLEFT", inset + 1, -inset - 1)
+	cue:SetPoint("BOTTOMRIGHT", -inset - 1, inset + 1)
+	cue:Hide()
+	widget.fc.disc, widget.fc.cue = disc, cue
 	widget:SetScript("OnMouseDown", OnMouseDown)
 	widget:SetScript("OnMouseUp", OnMouseUp)
 	widget:SetScript("OnEnter", RoleTooltip)
@@ -843,19 +879,121 @@ local function CreateRoleWidget(index, parent)
 		GameTooltip:Hide()
 	end)
 	widget:SetScript("OnClick", function(self)
-		ns.Options:OpenRoleMenu(self, index)
+		ns.Options:OpenRoleMenu(self, index, set, set == 0 and Layout.GetActiveMainFormSpell())
 	end)
 	return widget
 end
 
 local mouseLit = false -- the controller's mouse pointer is out
 
+-- The Interact button shows what a press would do: the attack's icon with an enemy to fight, and
+-- otherwise the game's own picture for the thing in reach, the one its mouse pointer turns into
+-- over it (a sack over a corpse to loot, a knife over one to skin, a pick over ore, a speech
+-- bubble over someone to talk to). The game draws that picture itself, into a texture it is
+-- handed (SetUnitCursorTexture); Blizzard's controller bar does the same for its own Interact
+-- button (Blizzard_GamepadActionBars/MainActionBarFrame.lua). With nothing in reach the button
+-- keeps its own symbol.
+--
+-- The order is the order a press goes by: in a fight with a living enemy targeted it attacks
+-- (the secure header's state, Bindings.lua); otherwise the game's Interact command takes the
+-- thing nearby before the target. All of it works in a fight; an answer the game seals there is
+-- not looked into.
+local ATTACK_SPELL = 6603 -- Auto Attack
+local interactWidgets = {} -- [widget] = true for a button that is Interact right now
+
+local function Holds(answer)
+	return ns.IsSealed(answer) or (answer and true or false)
+end
+
+local function AttackIcon()
+	local get = C_Spell and C_Spell.GetSpellTexture or GetSpellTexture
+	return get and get(ATTACK_SPELL) or "Interface\\Icons\\Ability_MeleeDamage"
+end
+
+-- "attack", "thing" (the game drew its picture into fc.cue) or nil for nothing to show.
+local function InteractCue(fc)
+	local header = ns.Bindings.header
+	if header and tonumber(header:GetAttribute("state-fc-fight")) == 1 then
+		return "attack"
+	end
+	if not SetUnitCursorTexture then
+		return nil
+	end
+	if Holds(SetUnitCursorTexture(fc.cue, "softinteract", nil, nil, false)) then
+		return "thing"
+	end
+	local hostile, dead = UnitCanAttack("player", "target"), UnitIsDead("target")
+	if not ns.IsSealed(hostile) and not ns.IsSealed(dead) and hostile and not dead then
+		return "attack"
+	end
+	if Holds(SetUnitCursorTexture(fc.cue, "target", nil, nil, false)) then
+		return "thing"
+	end
+	return nil
+end
+
+local function UpdateInteractCue(widget)
+	local fc = widget.fc
+	local cue = interactWidgets[widget] and widget:IsShown() and InteractCue(fc) or nil
+	if cue == "attack" then
+		fc.disc:SetTexture(AttackIcon())
+		fc.disc:SetTexCoord(ICON_CROP, 1 - ICON_CROP, ICON_CROP, 1 - ICON_CROP)
+	elseif cue == "thing" then
+		fc.disc:SetColorTexture(0.04, 0.07, 0.14, 1)
+	end
+	fc.disc:SetShown(cue ~= nil)
+	fc.cue:SetShown(cue == "thing")
+end
+
+-- Looked at a few times a second: what is in reach changes as the character walks, and the game
+-- announces only part of that. Also called when the fight's state changes (Bindings.lua).
+function Buttons:UpdateInteractCues()
+	for widget in pairs(interactWidgets) do
+		UpdateInteractCue(widget)
+	end
+end
+
+-- A button that targets a party member is dark while there is nobody for it to target, like a
+-- spell that cannot be cast: the numbered ones (the game's own commands) while that place in the
+-- party is empty, and the four that step through the party while the player is in none.
+local PARTY_PLACE = {}
+for place = 1, 4 do
+	PARTY_PLACE["TARGETPARTYMEMBER" .. place] = place
+end
+local PARTY_STEP = {}
+for _, job in ipairs(Layout.PARTY_JOBS) do
+	PARTY_STEP[job[1]] = true
+end
+
+-- Whether someone is in that place of the party. In a fight the game may seal the answer; a
+-- sealed one is taken for yes, so that a button is never dark with someone there.
+local function InParty(place)
+	local there = UnitExists("party" .. place)
+	return ns.IsSealed(there) or (there and true or false)
+end
+
+local function NobodyToTarget(command)
+	local place = PARTY_PLACE[command]
+	if place then
+		return not InParty(place)
+	elseif PARTY_STEP[command] then
+		for other = 1, 4 do
+			if InParty(other) then
+				return false
+			end
+		end
+		return true
+	end
+	return false
+end
+
 -- A button that changes to a stance or form wears that stance's own icon from the game, is lit
 -- while the character is in it, and dark while it cannot be changed to. Like every other icon
 -- of the game's it is trimmed on a square button; the addon's own icons are drawn to the edge.
 local function UpdateRoleWidget(widget)
 	local fc = widget.fc
-	local kind, command = Layout.ParseRole(ns.db.roles[fc.index])
+	local spell = fc.set == 0 and Layout.GetActiveMainFormSpell()
+	local kind, command = Layout.ParseRole(Layout.GetRole(fc.set, fc.index, spell))
 	local lit, dark, gameIcon = false, false, false
 	if kind == "cmd" then
 		local _, art = Layout.GetCommandInfo(command)
@@ -873,7 +1011,7 @@ local function UpdateRoleWidget(widget)
 			fc.icon:SetTexture(ART .. art)
 		end
 		lit = form and active or (mouseLit and command == Layout.CURSOR_COMMAND)
-		dark = form ~= nil and name ~= nil and castable == false
+		dark = (form ~= nil and name ~= nil and castable == false) or NobodyToTarget(command)
 	end
 	local crop = gameIcon and not fc.round and ICON_CROP or 0
 	if fc.iconPart.crop ~= crop then
@@ -884,13 +1022,19 @@ local function UpdateRoleWidget(widget)
 	fc.icon:SetVertexColor(shade, shade, shade)
 	ShowIcon(fc, kind == "cmd")
 	fc.lit:SetAlpha(lit and 1 or 0)
+	interactWidgets[widget] = (kind == "cmd" and command == "INTERACTTARGET") or nil
+	UpdateInteractCue(widget)
 end
 
 -- Called by Mouse.lua (in combat too) when the mouse pointer comes out or goes away. Alpha only.
 function Buttons:SetMouseLit(out)
 	mouseLit = out
-	for _, widget in pairs(self.role) do
-		UpdateRoleWidget(widget)
+	self:UpdateRoleWidgets()
+end
+
+function Buttons:UpdateRoleWidgets()
+	for _, layer in pairs(self.layerRole) do
+		for _, widget in ipairs(layer) do UpdateRoleWidget(widget) end
 	end
 end
 
@@ -902,13 +1046,12 @@ function Buttons:Create()
 	for _, set in ipairs(Layout.SETS) do
 		local parent = ns.Bars.sets[set]
 		self.action[set], self.proxy[set] = {}, {}
+		self.layerRole[set] = self.layerRole[set] or {}
 		for index = 1, 8 do
 			local button = CreateActionButton(set, index, parent)
 			self.action[set][index] = button
 			self.proxy[set][index] = CreateKeyButton(set, index, button)
-			if set == Layout.SET_NONE then
-				self.role[index] = CreateRoleWidget(index, parent)
-			end
+			self.layerRole[set][index] = CreateRoleWidget(set, index, parent)
 		end
 	end
 	if secureClickMissing then
@@ -916,9 +1059,8 @@ function Buttons:Create()
 	end
 end
 
--- True when a no-trigger button is an action slot; the other sets always are.
 function Buttons:IsActionSlot(set, index)
-	return set ~= Layout.SET_NONE or Layout.ParseRole(ns.db.roles[index]) == "action"
+	return Layout.GetRole(set, index) == "action"
 end
 
 -- Out of combat. Hands the secure header (Bindings.lua) everything it needs to point each button
@@ -926,28 +1068,48 @@ end
 -- header moves the buttons by itself whenever the page or the stance changes, fight or no fight.
 function Buttons:Assign()
 	Layout.Prepare()
+	Layout.AdoptStancePick()
 	local header = ns.Bindings.header
 	local groups = Layout.GetStanceGroups()
 	local stored = Layout.GetStoredPages()
+	local formSlots = Layout.GetMainFormSlots()
+	header:SetAttribute("fc-main-forms", next(formSlots) ~= nil)
+	for form = 1, Layout.NUM_FORM_COMMANDS do
+		local start = formSlots[form]
+		local spell = start and Layout.GetFormSpell(form)
+		header:SetAttribute("fc-main-form-" .. form, start)
+		header:SetAttribute("fc-main-spell-" .. form, spell)
+		if spell then
+			for index = 1, 8 do
+				local role = Layout.GetRole(0, index, spell)
+				local kind, target = ns.Bindings:GetRoleBinding(role, 0, index)
+				local id = spell .. "-" .. index
+				header:SetAttribute("fc-form-action-" .. id, role == "action")
+				header:SetAttribute("fc-form-kind-" .. id, kind)
+				header:SetAttribute("fc-form-target-" .. id, target)
+			end
+		end
+	end
 	for _, set in ipairs(Layout.SETS) do
 		for index = 1, 8 do
 			local button, proxy = self.action[set][index], self.proxy[set][index]
 			local id = set .. "-" .. index
+			-- A button is a slot or has a job page by page. It changes with the stance if it is
+			-- a slot on the stance page, the one page where anything does.
 			local isSlot = self:IsActionSlot(set, index)
-			local group = isSlot and Layout.FindStanceGroup(groups, set, index) or nil
+			local onStancePage = Layout.GetRole(set, index, nil, Layout.GetStancePage()) == "action"
+			local group = onStancePage and Layout.FindStanceGroup(groups, set, index) or nil
 			for page = 1, Layout.NUM_PAGES do
-				header:SetAttribute(("fc-slot-%d-%s"):format(page, id), isSlot and page <= stored and Layout.GetSlot(set, index, page) or nil)
+				local slotThere = page <= stored and Layout.GetRole(set, index, nil, page) == "action"
+				header:SetAttribute(("fc-slot-%d-%s"):format(page, id), slotThere and Layout.GetSlot(set, index, page) or nil)
 			end
 			header:SetAttribute("fc-store-" .. id, group and group.store or nil)
 			header:SetAttribute("fc-offset-" .. id, group and group.offset + index - 1 or nil)
 			button.fc.group = group
 			button:SetShown(isSlot)
 			proxy:SetShown(isSlot)
-			if set == Layout.SET_NONE then
-				local widget = self.role[index]
-				widget:SetShown(not isSlot)
-				UpdateRoleWidget(widget)
-			end
+			local widget = self.layerRole[set][index]
+			widget:SetShown(not isSlot)
 		end
 	end
 	for stance = 1, Layout.NUM_STANCES do
@@ -957,6 +1119,7 @@ function Buttons:Assign()
 	header:SetAttribute("fc-pages", Layout.GetPageCount())
 	header:SetAttribute("fc-page", Layout.GetPage())
 	header:SetAttribute("fc-stance-page", Layout.GetStancePage())
+	header:SetAttribute("fc-main-stance-page", Layout.IsCustomStance() or nil)
 	UpdateKept()
 	-- The driver tells the header which stance bar is up, at once and from then on. With nothing
 	-- set to change there is nothing for it to do: no button has stance slots to go to.
@@ -965,7 +1128,17 @@ function Buttons:Assign()
 	else
 		UnregisterStateDriver(header, "fc-stance")
 	end
+	if next(formSlots) then
+		RegisterStateDriver(header, "fc-main-form", Layout.GetMainFormCondition())
+		local form = GetShapeshiftForm and GetShapeshiftForm()
+		if not ns.IsSealed(form) and type(form) == "number" then
+			header:SetAttribute("state-fc-main-form", form)
+		end
+	else
+		UnregisterStateDriver(header, "fc-main-form")
+	end
 	header:Execute([[ self:RunAttribute("fc-assign") ]])
+	self:UpdateRoleWidgets()
 
 	-- The pictures follow the "action" attribute as it changes; this draws each one afresh for
 	-- what did not change it (another controller style, a setting), and empties the hidden ones.
@@ -986,8 +1159,10 @@ function Buttons:UpdateGlyphs()
 		button.fc.glyph:SetTexture(file)
 		button.fc.badge:SetTexture(file)
 	end
-	for index, widget in pairs(self.role) do
-		widget.fc.glyph:SetTexture(ART .. Layout.GetGlyph(index))
+	for _, layer in pairs(self.layerRole) do
+		for index, widget in ipairs(layer) do
+			widget.fc.glyph:SetTexture(ART .. Layout.GetGlyph(index))
+		end
 	end
 end
 
@@ -1013,6 +1188,7 @@ function Buttons:Release()
 		Press(frame, "keyDown", false)
 	end
 	UnregisterStateDriver(ns.Bindings.header, "fc-stance")
+	UnregisterStateDriver(ns.Bindings.header, "fc-main-form")
 	for _, button in ipairs(all) do
 		SetRangeSlot(button, nil)
 	end
@@ -1049,13 +1225,29 @@ ns.On("ACTIONBAR_SLOT_CHANGED", function(_, slot)
 	KeptMayHaveChanged()
 end)
 
+ns.On("UPDATE_MACROS", function()
+	ForEachWithAction(function(button)
+		if button.fc.isMacro then Update(button) end
+	end)
+end)
+
+ns.On("UPDATE_SHAPESHIFT_FORMS", function()
+	-- A newly learned form needs a slot allocation and a refreshed secure map.
+	if ns.IsBuilt() and ns.IsActive() then
+		ns.RunOutOfCombat("main-form-layout", function()
+			if ns.IsActive() then ns.Buttons:Assign() end
+		end)
+	end
+end)
+
 -- A button that changes to a stance or form follows the game's own stance bar: which stances
 -- there are, which one the character is in, which can be changed to. Pictures only, so in a
 -- fight too.
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_USABLE" }) do
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_USABLE",
+	"GROUP_ROSTER_UPDATE" }) do
 	ns.On(event, function()
-		for _, widget in pairs(Buttons.role) do
-			UpdateRoleWidget(widget)
+		for _, layer in pairs(Buttons.layerRole) do
+			for _, widget in ipairs(layer) do UpdateRoleWidget(widget) end
 		end
 	end)
 end
