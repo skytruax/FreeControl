@@ -59,6 +59,10 @@ local M = {
 	refuseBinding = false, -- a client that will not make a binding
 	held = {},             -- [key] = the binding it was pressed with
 	mods = {},             -- [ALT | CTRL | SHIFT] = the key or controller button holding that modifier down
+	units = {},            -- [unit] = true for the units there are besides the player: "party2"
+	targeted = {},         -- the units secure "target" buttons targeted, in order
+	macroLines = {},       -- the lines secure "macro" buttons ran, in order: "/invite"
+	menusOpened = {},      -- the units secure "togglemenu" buttons opened the game's menu for
 	frames = {},           -- [name] = frame
 	printed = {},
 	errors = {},           -- UIErrorsFrame messages
@@ -415,6 +419,8 @@ end
 local RESTRICTED = {
 	math = math, string = string, select = select, tonumber = tonumber, tostring = tostring, type = type,
 	format = string.format, strsub = string.sub, strlen = string.len, floor = math.floor, max = math.max, min = math.min,
+	-- Blizzard_RestrictedAddOnEnvironment/RestrictedEnvironment.lua lets snippets ask this.
+	UnitExists = function(unit) return unit == "player" or M.units[unit] == true end,
 }
 
 function Handle(frame)
@@ -489,6 +495,21 @@ local function addHandlerMethods(frame)
 		if M.combat then error("Cannot use SetFrameRef in combat", 2) end
 		self.__attrs["frameref-" .. label] = Handle(ref)
 	end
+	-- Port of SecureHandlerWrapScript for a body that runs before the script it wraps: the body
+	-- gets the wrapped frame as self and this frame as control, runs as secure code, and the
+	-- frame's own script follows. (A body that returns false to stop the script is not modelled.)
+	function frame:WrapScript(wrapped, name, body)
+		if M.combat then error("Cannot call WrapScript in combat", 2) end
+		assert(wrapped.__protected, "only an explicitly protected frame can be wrapped")
+		assert(name == "OnClick", "mock only wraps OnClick")
+		local original = assert(wrapped.__scripts[name], "nothing to wrap")
+		local control = Handle(self)
+		wrapped.__scripts[name] = function(button, inputButton, down, ...)
+			RunSnippet(button, "self,control,button,down", body, Handle(button), control, inputButton, down)
+			return original(button, inputButton, down, ...)
+		end
+		wrapped.__secureClick = true
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -536,7 +557,24 @@ function SecureActionButton_OnClick(self, inputButton, down, isKeyPress, isSecur
 	useOnKeyDown = not isSecureMousePress and (useOnKeyDown or pressAndHoldAction)
 	local clickAction = (down and useOnKeyDown) or (not down and not useOnKeyDown)
 	if clickAction then
-		assert(self:GetAttribute("type") == "action", "mock only models type=action")
+		local kind = self:GetAttribute("type")
+		if kind == "target" then
+			-- SECURE_ACTIONS.target: a button with no unit targets nothing.
+			local unit = self:GetAttribute("unit")
+			if unit then M.targeted[#M.targeted + 1] = unit end
+			return true
+		elseif kind == "togglemenu" then
+			-- SECURE_ACTIONS.togglemenu: the game's own menu for the button's unit, at the pointer.
+			M.menusOpened[#M.menusOpened + 1] = self:GetAttribute("unit")
+			return true
+		elseif kind == "macro" then
+			-- SECURE_ACTIONS.macro: the button's own text is run, line by line, as a macro's is.
+			for line in (self:GetAttribute("macrotext") or ""):gmatch("[^\n]+") do
+				M.macroLines[#M.macroLines + 1] = line
+			end
+			return true
+		end
+		assert(kind == "action", "mock only models type=action, target, togglemenu and macro")
 		-- Fields the real click path reads; a tainted value here blocks the action in combat.
 		assert(rawget(self, "popup") == nil and rawget(self, "isExtra") == nil and rawget(self, "buttonType") == nil,
 			"a field read by the secure click path was written by the addon")
@@ -1315,9 +1353,24 @@ function M.ShapeshiftTo(name)
 	end
 	error("this class has no form called " .. name)
 end
+-- The player, and whoever is targeted (M.target: a name, or nil for nobody). In a fight on a
+-- client that seals things, who the target is comes back sealed.
 function UnitGUID(unit)
-	assert(unit == "player", "mock only knows the player")
+	if unit == "target" then
+		if not M.target then return nil end
+		local guid = "Player-1-" .. M.target
+		if M.sealTarget and M.combat and M.secure == 0 then return M.Seal(guid) end
+		return guid
+	end
+	assert(unit == "player", "mock only knows the player and the target")
 	return M.guid
+end
+-- Who is there, for ordinary code: the same answer the restricted environment gives. In a fight
+-- on a client that seals things the answer comes back sealed (M.sealUnits).
+function UnitExists(unit)
+	local there = unit == "player" or M.units[unit] == true
+	if M.sealUnits and M.combat and M.secure == 0 then return M.Seal(there) end
+	return there
 end
 function IsModifiedClick(action) return action == "PICKUPACTION" and M.pickupModifier end
 
@@ -1436,3 +1489,60 @@ function CopyTable(t)
 	for k, v in pairs(t) do copy[k] = type(v) == "table" and CopyTable(v) or v end
 	return copy
 end
+
+---------------------------------------------------------------------------
+-- Groups, loot rolls and the mouse wheel (for the jobs contributed by apoguita, whose model this is)
+---------------------------------------------------------------------------
+-- The game's dialogs that ask a question (static popups): the ones on screen, by kind
+-- (M.popups[which] = a dialog), and the answers given them: { which, button }.
+M.popups = {}
+M.popupAnswers = {}
+function StaticPopup_FindVisible(which) return M.popups[which] end
+function StaticPopup_OnClick(dialog, index)
+	assert(dialog and M.popups[dialog.which] == dialog, "StaticPopup_OnClick wants a dialog that is on screen")
+	M.popupAnswers[#M.popupAnswers + 1] = { which = dialog.which, button = index }
+	M.popups[dialog.which] = nil
+end
+function StaticPopup_Hide(which) M.popups[which] = nil end
+-- The game asks: an invitation ("PARTY_INVITE"), someone asking to join ("GROUP_INVITE_CONFIRMATION").
+function M.Ask(which) M.popups[which] = { which = which } end
+
+-- Leaving the party, by the call the game's own menu makes.
+M.partiesLeft = 0
+C_PartyInfo = { LeaveParty = function() M.partiesLeft = M.partiesLeft + 1 end }
+
+-- Items the group is rolling for: M.rolls is the list still going, each { id =, name =, bop =,
+-- canNeed =, canGreed = }; M.rollsMade is what was answered: { id, kind } (0 pass, 1 need,
+-- 2 greed). An item that binds when picked up is not rolled for at once: the game asks first.
+M.rolls = {}
+M.rollsMade = {}
+local function findRoll(id)
+	for _, roll in ipairs(M.rolls) do
+		if roll.id == id then return roll end
+	end
+	error("no such loot roll: " .. tostring(id), 3)
+end
+function GetActiveLootRollIDs()
+	local ids = {}
+	for index, roll in ipairs(M.rolls) do ids[index] = roll.id end
+	return ids
+end
+function GetLootRollItemInfo(id)
+	local roll = findRoll(id)
+	return "icon", roll.name, 1, 3, roll.bop or false, roll.canNeed ~= false, roll.canGreed ~= false, false
+end
+function GetLootRollItemLink(id) return "[" .. findRoll(id).name .. "]" end
+function RollOnLoot(id, kind)
+	local roll = findRoll(id)
+	M.rollsMade[#M.rollsMade + 1] = { id = id, kind = kind }
+	if roll.bop and kind ~= 0 then M.Ask("CONFIRM_LOOT_ROLL") end
+end
+
+-- What the mouse pointer is on (M.mouseOver, a frame or nil for the world), as the client tells
+-- an addon that asks; whether a frame has a handler of a kind; and the camera's zoom, which is
+-- what the wheel turns over the world: M.zoomed counts the notches in (+) and out (-).
+function GetMouseFoci() return { M.mouseOver } end
+function Frame:HasScript(name) return name == "OnMouseWheel" or self.__scripts[name] ~= nil end
+M.zoomed = 0
+function CameraZoomIn(amount) M.zoomed = M.zoomed + amount end
+function CameraZoomOut(amount) M.zoomed = M.zoomed - amount end

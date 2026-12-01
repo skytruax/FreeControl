@@ -609,6 +609,117 @@ test("the game's own pointer and its pick of enemies are console variables set w
 	Clean()
 end)
 
+test("the buttons of FreeControl's own jobs are accepted by Blizzard's secure templates, and a press of each raises nothing in a fight", function()
+	Reset()
+	-- The party buttons are Blizzard's secure action buttons, each with a snippet wrapped round
+	-- its click by the header (SecureHandlerWrapScript): the snippet picks the party member in
+	-- restricted code, where UnitExists is Blizzard's own. This run has no party, so the unit it
+	-- comes to is none and the click targets nothing; stepping through one is tools/tests'.
+	for _, job in ipairs(ns.Layout.PARTY_JOBS) do
+		local button = _G[job[4]]
+		local protected, explicit = button:IsProtected()
+		assertTrue(protected)
+		assertTrue(explicit)
+		assertEquals("target", button:GetAttribute("type"))
+	end
+	for _, job in ipairs(ns.Layout.OWN_JOBS) do
+		assertNotNil(_G[job[4]]) -- every job has its button
+		assertEquals("CLICK " .. job[4] .. ":LeftButton", ns.Bindings.OWN_COMMANDS[job[1]])
+	end
+	local macro = FreeControlGroupInvite
+	assertEquals("macro", macro:GetAttribute("type"))
+	assertEquals("/invite", macro:GetAttribute("macrotext"))
+	assertEquals("togglemenu", FreeControlGroupMenu:GetAttribute("type"))
+	A_Admin.SetInCombat(true)
+	for _, job in ipairs(ns.Layout.OWN_JOBS) do
+		SimInput.Click(_G[job[4]], "LeftButton", true)
+		SimInput.Click(_G[job[4]], "LeftButton", false)
+	end
+	assertNil(FreeControlPartyNext:GetAttribute("unit")) -- nobody to step to
+	A_Admin.SetInCombat(false)
+	Clean()
+end)
+
+test("a job on a button of a trigger set is bound by the secure header while that trigger is held, in a fight", function()
+	Reset()
+	UseControllerSlots("none")
+	ns.Layout.SetRole(1, 8, "cmd:FREECONTROL_NEXTPAGE")
+	assertTrue(ns.RequestRefresh())
+	assertFalse(FreeControlButton1_8:IsShown()) -- the slot is off the bar
+	assertTrue(ns.Buttons.layerRole[1][8]:IsShown()) -- and the job's picture in its place
+	A_Admin.SetInCombat(true)
+	SimInput.KeyDown("PADLTRIGGER")
+	assertEquals("CLICK FreeControlPageNext:LeftButton", GetBindingAction("PAD1", true))
+	SimInput.PressKey("PAD1")
+	SimInput.KeyUp("PADLTRIGGER")
+	assertEquals(2, ns.db.page)
+	assertEquals("28 29 30 31", Slots(0)) -- page 2's slots
+	assertEquals("JUMP", GetBindingAction("PAD1", true)) -- with no trigger A still jumps
+	A_Admin.SetInCombat(false)
+	ns.Layout.SetRole(1, 8, "action")
+	assertTrue(ns.RequestRefresh())
+	assertTrue(FreeControlButton1_8:IsShown())
+	SlashCmdList.FREECONTROL("page 1")
+	UseRegularBars()
+	Clean()
+end)
+
+test("with the triggers set to lock, Blizzard's restricted code keeps a set up between presses, and the job for it takes it down", function()
+	Reset()
+	assertEquals(0, ns.Bindings:GetActiveSet())
+	SimInput.PressKey("PADLTRIGGER")
+	assertEquals(0, ns.Bindings:GetActiveSet()) -- out of the box a tap leaves nothing up
+	ns.db.lockSets = true
+	assertTrue(ns.RequestRefresh())
+	A_Admin.SetInCombat(true)
+	SimInput.PressKey("PADLTRIGGER")
+	assertEquals(1, ns.Bindings:GetActiveSet())
+	assertEquals("CLICK FreeControlKey1_1:LeftButton", GetBindingAction("PADDLEFT", true))
+	SimInput.PressKey("PADRTRIGGER")
+	assertEquals(2, ns.Bindings:GetActiveSet())
+	SimInput.PressKey("PADRTRIGGER")
+	assertEquals(0, ns.Bindings:GetActiveSet())
+	SimInput.KeyDown("PADLTRIGGER")
+	SimInput.KeyDown("PADRTRIGGER")
+	SimInput.KeyUp("PADRTRIGGER")
+	SimInput.KeyUp("PADLTRIGGER")
+	assertEquals(3, ns.Bindings:GetActiveSet())
+	SimInput.Click(FreeControlSetRelease, "LeftButton", true)
+	SimInput.Click(FreeControlSetRelease, "LeftButton", false)
+	assertEquals(0, ns.Bindings:GetActiveSet())
+	A_Admin.SetInCombat(false)
+	ns.db.lockSets = false
+	assertTrue(ns.RequestRefresh())
+	SimInput.PressKey("PADLTRIGGER")
+	assertEquals(0, ns.Bindings:GetActiveSet())
+	Clean()
+end)
+
+test("with the wheel on the triggers, the secure header hands them over while the pointer is out and back when it is away", function()
+	Reset()
+	ns.db.wheelTriggers = true
+	assertTrue(ns.RequestRefresh())
+	assertEquals("CLICK FreeControlTrigger1:LeftButton", GetBindingAction("PADLTRIGGER", true))
+	A_Admin.SetInCombat(true)
+	SimInput.PressKey("PAD4") -- the pointer comes out
+	assertTrue(IsGamePadCursorControlEnabled())
+	assertEquals("CLICK FreeControlWheel1:LeftButton", GetBindingAction("PADLTRIGGER", true))
+	assertEquals("CLICK FreeControlWheel2:LeftButton", GetBindingAction("PADRTRIGGER", true))
+	SimInput.PressKey("PADLTRIGGER") -- one notch: over the world that is the camera
+	SimInput.PressKey("PADRTRIGGER")
+	assertEquals(0, ns.Bindings:GetActiveSet())
+	SimInput.PressKey("PAD4") -- and goes away
+	assertFalse(IsGamePadCursorControlEnabled())
+	assertEquals("CLICK FreeControlTrigger1:LeftButton", GetBindingAction("PADLTRIGGER", true))
+	SimInput.KeyDown("PADLTRIGGER")
+	assertEquals(1, ns.Bindings:GetActiveSet())
+	SimInput.KeyUp("PADLTRIGGER")
+	A_Admin.SetInCombat(false)
+	ns.db.wheelTriggers = false
+	assertTrue(ns.RequestRefresh())
+	Clean()
+end)
+
 test("every control on the four settings pages shows a tooltip when the mouse is over it", function()
 	Reset()
 	-- With Blizzard's own tooltip code. The error version 1.5.0 raised here (a tooltip handed a

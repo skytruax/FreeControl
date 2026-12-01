@@ -62,19 +62,28 @@ local function FormJobs()
 	return jobs
 end
 
-local function RoleChoices()
+-- What a button on the bar can be: a slot, the player's own key binding, or a job. `set` is the
+-- set the button belongs to; the no-trigger one when it is not given.
+local function RoleChoices(set)
+	set = set or Layout.SET_NONE
 	local choices = {
 		{ "action", "Action slot" },
 		{ "pass", "My own key binding" },
 	}
 	for _, command in ipairs(Layout.COMMANDS) do
-		-- The mouse pointer is not a job to offer on a client without one, or with mouse mode off.
-		if command[1] ~= Layout.CURSOR_COMMAND or ns.Mouse:IsEnabled() then
+		-- The mouse pointer is not a job to offer on a client without one, or with mouse mode off,
+		-- and the mouse button is one of the no-trigger buttons.
+		if command[1] ~= Layout.CURSOR_COMMAND or (set == Layout.SET_NONE and ns.Mouse:IsEnabled()) then
 			choices[#choices + 1] = { "cmd:" .. command[1], command[2] }
 		end
 	end
 	for _, job in ipairs(FormJobs()) do
 		choices[#choices + 1] = { "cmd:" .. job[1], job[2] }
+	end
+	for _, jobs in ipairs({ Layout.MORE_JOBS, Layout.OWN_JOBS }) do
+		for _, job in ipairs(jobs) do
+			choices[#choices + 1] = { "cmd:" .. job[1], job[2] }
+		end
 	end
 	return choices
 end
@@ -154,13 +163,20 @@ local function SetClick(side, value)
 	return true
 end
 
-function Options:OpenRoleMenu(owner, index)
+-- Gives a button of a set its job (or makes it a slot again), and applies it.
+local function SetRole(set, index, role)
+	Layout.SetRole(set, index, role)
+	ns.RequestRefresh()
+end
+
+function Options:OpenRoleMenu(owner, index, set)
+	set = set or Layout.SET_NONE
 	if InCombatLockdown() then
 		ns.Print("Buttons cannot be changed in combat.")
 		return
 	end
-	Choose(owner, RoleChoices(), function() return ns.db.roles[index] end, function(value)
-		SetIndexed("roles", index, value)
+	Choose(owner, RoleChoices(set), function() return Layout.GetRole(set, index) end, function(value)
+		SetRole(set, index, value)
 	end)
 end
 
@@ -346,6 +362,11 @@ local function Build(panel)
 
 	y = Heading(panel, "Bar", left, y)
 	y = Check(panel, left, y, "Enable FreeControl", "Shows the bar and binds the controller. Turn it off to hand every button back to your own key bindings.", "enabled")
+	-- The button that puts the bar back sits beside the tick box it belongs with.
+	Action(panel, left, y, "Reset position", "Puts the bar back where it started, at normal size.", function()
+		ns.db.point = CopyTable(ns.DEFAULTS.point)
+		Set("scale", ns.DEFAULTS.scale)
+	end)
 	y = Check(panel, left, y, "Lock position", "Untick to show a handle you can drag the bar with.", "locked")
 	y = Stepper(panel, left, y, "Size", "Size of the whole bar.", "scale", 0.5, 2, 0.05)
 	y = Stepper(panel, left, y, "Held set size", "How much the set you are holding grows.", "activeScale", 1, 1.5, 0.05)
@@ -353,10 +374,7 @@ local function Build(panel)
 	y = Choice(panel, left, y, "Button labels", "Which names and symbols are printed on the buttons.", LABEL_STYLES,
 		function() return ns.db.labelStyle end, function(value) Set("labelStyle", value) end)
 	y = Check(panel, left, y, "Cooldown numbers", "Counts down the seconds left on every slot that is on cooldown. Untick it if another addon already draws them.", "cooldownNumbers")
-	y = Action(panel, left, y, "Reset position", "Puts the bar back where it started, at normal size.", function()
-		ns.db.point = CopyTable(ns.DEFAULTS.point)
-		Set("scale", ns.DEFAULTS.scale)
-	end)
+	y = Check(panel, left, y, "Triggers lock their set", "Unticked, a set is up for as long as you hold its trigger. Ticked, a press of a trigger puts its set up and leaves it up, and a press of the same trigger takes it down again: LT, RT, or the second of the two pressed while the first is still down for the set of both. A button given the job \"Back to the no-trigger set\" takes any of them down.", "lockSets")
 
 	y = Heading(panel, "Slots", left, y - 8)
 	y = Choice(panel, left, y, "Stored in", "Controller-bar slots are the ones Blizzard's Gamepad UI uses, separate from your action bars, so anything you set up there shows up here. Regular action bars uses the Left, Bottom Left, Bottom Right and Right bars instead.", SLOT_SOURCES,
@@ -388,11 +406,33 @@ local function Build(panel)
 	y = Choice(panel, right, y, "Right trigger", "The button that selects the right set.", TRIGGER_KEYS,
 		function() return ns.db.modKeys[2] end, function(value) SetIndexed("modKeys", 2, value) end)
 
-	y = Heading(panel, "With no trigger held", right, y - 8)
+	-- The eight rows are the buttons of one set: the no-trigger one unless another is picked here.
+	-- Which one is looked at is no setting, and is not kept.
+	local function Shown()
+		return Options.roleSet or Layout.SET_NONE
+	end
+	local function SetNames()
+		local names = {}
+		for _, set in ipairs(Layout.SETS) do
+			names[#names + 1] = { set, Layout.GetSetName(set) }
+		end
+		return names
+	end
+	y = Choice(panel, right, y - 8, "Buttons with", "Which eight buttons the rows below are: the ones you have with no trigger held, or those of a trigger set. Any of the 32 can be an action slot or have a job. Out of the box all 24 of the trigger sets are slots.", SetNames,
+		Shown, function(value)
+			Options.roleSet = value
+			Options:Sync()
+		end)
 	for index = 1, 8 do
 		y = Choice(panel, right, y, function() return Layout.GetButtonName(Layout.SET_NONE, index) end,
-			"What this button does while no trigger is held. Action slot makes it a slot you can drop things into; My own key binding leaves it to the Key Bindings screen.", RoleChoices,
-			function() return ns.db.roles[index] end, function(value) SetIndexed("roles", index, value) end)
+			function()
+				if Shown() == Layout.SET_NONE then
+					return "What this button does while no trigger is held. Action slot makes it a slot you can drop things into; My own key binding leaves it to the Key Bindings screen."
+				end
+				return ("What this button does in the %s set. Action slot is what it is out of the box: a slot you can drop things into. My own key binding leaves it to the Key Bindings screen."):format(Layout.GetSetName(Shown()))
+			end,
+			function() return RoleChoices(Shown()) end,
+			function() return Layout.GetRole(Shown(), index) end, function(value) SetRole(Shown(), index, value) end)
 	end
 
 	y = Heading(panel, "Spells", right, y - 8)
@@ -476,6 +516,13 @@ local function JobChoices(key)
 	end
 	for _, job in ipairs(Layout.MORE_JOBS) do
 		choices[#choices + 1] = job
+	end
+	-- FreeControl's own jobs, each a click on its button. (The two page arrows head the list.)
+	for _, job in ipairs(Layout.OWN_JOBS) do
+		local command = ns.Bindings.OWN_COMMANDS[job[1]]
+		if command ~= ns.Bindings.PAGE_COMMANDS.next and command ~= ns.Bindings.PAGE_COMMANDS.prev then
+			choices[#choices + 1] = { command, job[2] }
+		end
 	end
 	-- A binding made somewhere else is listed too, so the menu always shows what the button does.
 	local current = GetBindingAction(key)
@@ -773,7 +820,11 @@ local function BoundCombos()
 	for index = 1, GetNumBindings() do
 		Add(select(2, GetBinding(index)))
 	end
-	Add(GetBindingKey(ns.Bindings.MOUSE_COMMAND)) -- FreeControl's own, and not in the game's list
+	-- FreeControl's own jobs are in no list of the game's, but for the two page arrows.
+	Add(GetBindingKey(ns.Bindings.MOUSE_COMMAND))
+	for _, job in ipairs(Layout.OWN_JOBS) do
+		Add(GetBindingKey(ns.Bindings.OWN_COMMANDS[job[1]]))
+	end
 	table.sort(list)
 	return list
 end
@@ -931,7 +982,8 @@ local function BuildMouse(panel)
 		function() return ns.db.clickLeft end, function(value) SetClick(1, value) end)
 	y = Choice(panel, left, y, "Right click", "The right mouse button while the mouse pointer is out. The rest of the time the button does whatever you bound it to.", ClickChoices,
 		function() return ns.db.clickRight end, function(value) SetClick(2, value) end)
-	Stepper(panel, left, y, "Pointer speed", "How fast the right stick moves the mouse pointer. 100% is the game's own speed, or whatever you had set it to.", "cursorSpeed", 0.5, 3, 0.25)
+	y = Stepper(panel, left, y, "Pointer speed", "How fast the right stick moves the mouse pointer. 100% is the game's own speed, or whatever you had set it to.", "cursorSpeed", 0.5, 3, 0.25)
+	Check(panel, left, y, "Triggers turn the mouse wheel", "While the mouse pointer is out, the left trigger turns the mouse wheel up and the right one down: one notch on a press, and on while it is held. Over a window that scrolls or zooms (a list, the map) that is what it does; over the world it zooms the camera. With the pointer away the triggers are triggers. Unticked, they are triggers all the time.", "wheelTriggers")
 end
 
 ---------------------------------------------------------------------------
@@ -1058,6 +1110,17 @@ local function PrintStatus()
 		combos[index] = ("%s = %s"):format(key, GetBindingAction(key))
 	end
 	ns.Print(("Held for combinations: %s. Combinations with a job: %s"):format(table.concat(held, ", "), #combos > 0 and table.concat(combos, ", ") or "none"))
+	local jobs = {}
+	for _, set in ipairs({ Layout.SET_LT, Layout.SET_RT, Layout.SET_BOTH }) do
+		for index = 1, 8 do
+			local role = Layout.GetRole(set, index)
+			if role ~= "action" then
+				jobs[#jobs + 1] = ("%s = %s"):format(Layout.GetButtonName(set, index), role)
+			end
+		end
+	end
+	ns.Print(("Triggers: %s. Buttons of the trigger sets that are not slots: %s"):format(
+		db.lockSets and "lock their set" or "held", #jobs > 0 and table.concat(jobs, ", ") or "none"))
 	local forms = DescribeForms()
 	if forms then
 		ns.Print(forms)
@@ -1171,11 +1234,13 @@ local HELP = {
 	"/fc glow on | off - glow a button whose spell has procced or come free for a moment",
 	"/fc ranks - move every spell on the bar up to its newest rank now (on | off: do it by itself whenever you learn one)",
 	"/fc key <1-8 | lt | rt> <KEY> - use a different key for a slot or trigger (1-4 D-pad left/up/right/down, 5-8 face left/top/right/bottom)",
+	"/fc triggers hold | lock - a set is up while its trigger is held (hold), or a press puts it up until the next press (lock)",
 	"/fc stance auto | none | lt | rt | both | ltrt | all - what changes with your stance or form (ltrt = both trigger sets, all = those and the D-pad)",
 	"/fc pages on | off - whether the page can be turned (off: the bar stays on the page of /fc page)",
 	"/fc pager on | off - show or hide the page selector under the LT + RT set",
 	"/fc mouse - bring the controller's mouse pointer out or put it away (on | off: mouse mode itself; off makes its button an action slot)",
 	"/fc gamepointer on | off - whether the game may bring the mouse pointer out by itself (off: for playing with a real mouse)",
+	"/fc wheel on | off - while the mouse pointer is out, the two triggers turn the mouse wheel",
 	"/fc front on | off - have the game pick only enemies in front of you, as Gamepad UI mode does",
 	"/fc click left | right <BUTTON> - the button that clicks while the mouse pointer is out (game = leave it to the game)",
 	"/fc pointer <50-300> - how fast the stick moves the mouse pointer, in percent",
@@ -1233,6 +1298,10 @@ SlashCmdList.FREECONTROL = function(message)
 		SetHold(HOLD_NAMES[first], second == "none" and "none" or second:upper())
 	elseif command == "gamepointer" and ns.IsOneOf(first, "on", "off") then
 		Set("gamePointer", first == "on")
+	elseif command == "wheel" and ns.IsOneOf(first, "on", "off") then
+		Set("wheelTriggers", first == "on")
+	elseif command == "triggers" and ns.IsOneOf(first, "hold", "lock") then
+		Set("lockSets", first == "lock")
 	elseif command == "front" and ns.IsOneOf(first, "on", "off") then
 		Set("frontTargeting", first == "on")
 	elseif command == "slots" and ns.IsOneOf(first, "gamepad", "bars") then

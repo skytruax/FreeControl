@@ -151,6 +151,10 @@ because Blizzard's bar would be bound to the same buttons.
   button is an ordinary action slot instead: drop a spell, an item or a macro on it, a different
   one on each page if you like. No button of FreeControl's brings the pointer out then. The game
   still brings its own out when a window needs one, and your two click buttons still click.
+- **The mouse wheel, if you like:** tick *Triggers turn the mouse wheel* on the *Mouse mode* page
+  (`/fc wheel on`) and, while the pointer is out, LT turns the wheel up and RT down: lists
+  scroll, the map zooms, and over the world the camera zooms. With the pointer away the
+  triggers are triggers.
 - **Playing with a real mouse as well:** the game brings its stick pointer out by itself, when a
   window opens and to aim a spell at the ground, which gets in the way of a mouse in your other
   hand. Untick *The game may bring the pointer out* on the *Mouse mode* page
@@ -195,9 +199,24 @@ because Blizzard's bar would be bound to the same buttons.
   second, and pick the job. Out of the box the button to hold is LB; the page lets you choose
   it, and add a second and a third. A combination can end in any button, FreeControl's D-pad
   and face buttons included, and the button on its own goes on doing what it did.
-- **Changing the no-trigger buttons:** click one on the bar, or use the settings page. Each can be
-  an action slot, a command (Jump, Interact, Cancel, Target nearest enemy or friend, Auto-run,
-  World map, Bags, one of your stances or forms, ...) or left to your own key binding.
+- **A job instead of a slot:** any of the 32 buttons can have a job instead of being an action
+  slot: a command of the game's (Jump, Interact, Cancel, Target nearest enemy, a party member,
+  Auto-run, World map, Bags, Ping, one of your stances or forms, ...), one of FreeControl's own
+  (the next or previous page, stepping through the party, inviting your target, a loot roll),
+  or your own key binding. Out of the box four of the no-trigger buttons have jobs and every
+  other button is a slot. On the settings page, *Buttons with* picks the set and the eight rows
+  under it are its buttons; a button with a job wears the job's picture on the bar, and a click
+  on it there changes it.
+- **Jobs for a group:** *Target next / previous / first / last party member* step through the
+  party without a button for each member. *Invite target*, *Ask to join target's group*, *Leave
+  party* and *Accept group invite or request* do what they say, and *Target's menu* opens the
+  game's own menu for whoever you have targeted. *Loot roll: Need*, *Greed* and *Pass* answer
+  the item the group is rolling for, one item a press; one that binds when picked up is
+  confirmed by pressing the same roll again. All of them work in a fight.
+- **Triggers that lock, if you like:** out of the box a set is up while you hold its trigger.
+  Tick *Triggers lock their set* on the settings page (`/fc triggers lock`) and a press puts the
+  set up until you press that trigger again; pressing the second trigger while the first is
+  still down gives the set of both. The job *Back to the no-trigger set* takes any of them down.
 
 <details>
 <summary><b>Three game defaults worth knowing when you set up the rest of your buttons</b></summary>
@@ -245,16 +264,20 @@ because Blizzard's bar would be bound to the same buttons.
 | `/fc click left PADLSHOULDER` | Use another button as the left (`left`) or right (`right`) mouse click while the pointer is out. `game` leaves that click to the game's own setting. |
 | `/fc pointer 150` | How fast the stick moves the mouse pointer, in percent (50 to 300). |
 | `/fc key lt PADLSHOULDER` | Use another button as a trigger (`lt`, `rt`) or for a slot (`1`-`8`). Keyboard keys work too, for Steam Input layouts that send keys. |
+| `/fc triggers lock` | A press of a trigger puts its set up until the next press (`hold`, the way it starts: a set is up while its trigger is held). |
+| `/fc wheel on` | While the mouse pointer is out, the two triggers turn the mouse wheel (`off` to make them triggers again). |
 | `/fc status` | What FreeControl sees: controller, slots, keys, anything that would get in the way, and any error it ran into. Include this in bug reports. |
 | `/fc trace` | Records what the game reports about the next abilities you use, for twenty seconds. Type it again to see the result in a box you can copy from. For reports about cooldowns. |
 
 Other settings on the page: how much the held set grows, how far the others fade, button labels
-(Xbox, PlayStation, Nintendo, or matched to your controller), cooldown numbers, whether the bar
+(Xbox, PlayStation, Nintendo, or matched to your controller), cooldown numbers, whether the
+triggers lock their set, the job of each of the 32 buttons, whether the bar
 has pages and shows its page selector, what changes with your stance or form (*Stance sets*:
 automatic unless you choose otherwise, and its tooltip says what that comes to on your
 character), *Gamepad UI enemy targeting*, and the switch for mouse mode. Three more pages sit
-under FreeControl: **Mouse mode**, with the two click buttons, the pointer speed and whether the
-game may bring the pointer out by itself; **Other buttons**; and **Combinations**.
+under FreeControl: **Mouse mode**, with the two click buttons, the pointer speed, whether the
+game may bring the pointer out by itself and whether the triggers turn the mouse wheel;
+**Other buttons**; and **Combinations**.
 
 ## What it changes, and puts back
 
@@ -320,7 +343,12 @@ when FreeControl is switched off.
 - Which bar each form of each class brings up is the game's own data. FreeControl follows what
   the game reports; `/fc status`, typed while in a form, shows it.
 - No vehicle or possess bar yet: use the game's own bar for those.
-- Triggers are hold-to-select; there is no tap-to-toggle.
+- A job is the same on every page: a button that is *Jump* on page 1 is *Jump* on pages 2 and 3.
+- With the triggers set to lock, the wheel on the triggers and the jobs for a group have been
+  through both test suites; of these only the party stepping and the locking were played in
+  the game, by the player who contributed them.
+- The mouse wheel on the triggers runs a window's own wheel handler from addon code. Over one
+  of the game's protected windows that may be refused in a fight.
 - Hold-to-cast ("press and hold casting") is a client feature reserved for Blizzard's own bars.
 
 Found something else? [Open an issue](https://github.com/skytruax/FreeControl/issues) and paste
@@ -399,6 +427,19 @@ set uses the former; a second set and the D-pad use the latter. `/fc status` com
 what the game reports for the stance you are in, and says which stance bar the header is
 following.
 
+Jobs ([Layout.lua](FreeControl/Layout.lua), [Bindings.lua](FreeControl/Bindings.lua)): a button
+that is not a slot is bound either to a command of the game's or, for one of FreeControl's own
+jobs, to a click on a button made for that job, a secure one where the job has to work in a
+fight. The four that step through the party are secure action buttons of type `target` whose
+unit is picked just before the click, by a snippet the header wraps round it
+(`SecureHandlerWrapScript`), which can ask `UnitExists` and nothing else about the party.
+Inviting and asking to join are the game's own chat commands run by a secure macro button, so
+that they work where ordinary code is not told who the target is; the target's menu is the
+secure `togglemenu` action. Leaving, accepting and the loot rolls are ordinary buttons calling
+what the game's own menus and dialogs call. The trigger lock is a second branch of the snippet
+the triggers already ran. These jobs, the lock, the wheel on the triggers and the pictures were
+contributed by apoguita.
+
 The Other buttons page ([Options.lua](FreeControl/Options.lua)) sets the player's own key bindings
 with `SetBinding` and `SaveBindings`, as the Key Bindings screen does. A button the game uses as a
 stand-in for Shift, Ctrl or Alt (LB is Ctrl out of the box) is made a plain button by
@@ -443,7 +484,7 @@ of the game's interface art into a git-ignored folder the first time they are ne
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 283 scenarios, runs on every push):
+**Mock client** (fast, 308 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
@@ -464,7 +505,7 @@ the classic rules, and one scenario walks every class through every stance setti
 in and out of combat, checking that each button shows and casts the slot the rules give it. It is
 a model, so a pass shows the addon is consistent with that model, not that the game agrees.
 
-**Simulator** (Blizzard's real interface code, 50 tests, about fifteen seconds):
+**Simulator** (Blizzard's real interface code, 56 tests in two passes, about half a minute):
 
     tools/sim/lab/build-image.sh     # once: fetches the simulator (about 180 MB) and builds its image
     tools/sim/run.sh
@@ -482,7 +523,9 @@ move the buttons in combat, that a key press reaches `UseAction` untainted, and 
 refused along the way. It also compares every API, console variable and event the addon names
 against the Forever client's own lists.
 `docs/sim-screenshot.png` is the bar as that run draws it; the simulator has no game art, so
-filled slots are blank there.
+filled slots are blank there. A second, short pass runs with the simulator's own party of four
+(`tools/sim/tests-party`), where the jobs that step through a party target each member through
+Blizzard's secure action button, in a fight.
 
 What it cannot show: it implements about half of the client's API, does not seal anything in
 combat, has no stick pointer of its own (the tests stand in for it), has no real key or controller
@@ -509,6 +552,10 @@ GitHub release with `CHANGELOG.md` as the notes, and uploads it to CurseForge on
 is in `FreeControl.toc`. The listing text, form fields and pictures live in [curseforge/](curseforge/).
 
 ## Licence and credits
+
+Thanks to [apoguita](https://github.com/apoguita), who contributed the jobs for the party, for
+grouping up and for loot rolls, the trigger lock, the mouse wheel on the triggers, and the
+pictures every job wears (version 1.9.0).
 
 FreeControl is released under the [MIT licence](LICENSE). One file is the exception:
 `tools/sim/lab/image/Dockerfile` is adapted from [wow-ui-sim](https://github.com/Osso/wow-ui-sim)

@@ -22,6 +22,7 @@ ns.Buttons = Buttons
 Buttons.action = {} -- [set][index] = visible action button
 Buttons.proxy = {}  -- [set][index] = key button
 Buttons.role = {}   -- [index] = stand-in shown for a no-trigger button that is not an action slot
+Buttons.layerRole = { [0] = Buttons.role } -- [set][index] = the same for every set: a trigger set's buttons can have jobs too
 
 local ART = ns.ART
 local ICON_INSET = 2       -- the icon starts just under the inner edge of the rim
@@ -566,9 +567,11 @@ end
 -- to that command: no click passes through this addon, so the key itself is watched (Blizzard's
 -- ClassActionFlyout watches its own combination the same way).
 local function WatchRoleKeys()
-	for index, widget in pairs(Buttons.role) do
-		if widget:IsShown() then
-			Press(widget, "keyDown", activeSet == 0 and IsKeyDown(ns.db.keys[index]))
+	for set, widgets in pairs(Buttons.layerRole) do
+		for index, widget in pairs(widgets) do
+			if widget:IsShown() then
+				Press(widget, "keyDown", activeSet == set and IsKeyDown(ns.db.keys[index]))
+			end
 		end
 	end
 end
@@ -796,13 +799,13 @@ local function CreateKeyButton(set, index, button)
 end
 
 ---------------------------------------------------------------------------
--- Stand-ins for no-trigger buttons that run a command or are left alone
+-- Stand-ins for buttons that run a command or are left alone
 ---------------------------------------------------------------------------
 local function RoleTooltip(widget)
-	local index = widget.fc.index
-	local kind, command = Layout.ParseRole(ns.db.roles[index])
+	local set, index = widget.fc.set, widget.fc.index
+	local kind, command = Layout.ParseRole(Layout.GetRole(set, index))
 	GameTooltip_SetDefaultAnchor(GameTooltip, widget)
-	GameTooltip:SetText(Layout.GetButtonName(0, index), 0.37, 0.84, 1)
+	GameTooltip:SetText(Layout.GetButtonName(set, index), 0.37, 0.84, 1)
 	if kind == "cmd" then
 		GameTooltip:AddLine(Layout.GetCommandInfo(command), 1, 1, 1, true)
 		if command == Layout.CURSOR_COMMAND then
@@ -822,11 +825,11 @@ local function RoleTooltip(widget)
 	GameTooltip:Show()
 end
 
-local function CreateRoleWidget(index, parent)
+local function CreateRoleWidget(set, index, parent)
 	local widget = CreateFrame("Button", nil, parent)
 	widget:SetSize(Layout.BUTTON_SIZE, Layout.BUTTON_SIZE)
 	widget:SetPoint("CENTER", parent, "CENTER", unpack(Layout.BUTTON_OFFSET[index]))
-	widget.fc = { index = index, round = Layout.IsRound(index) }
+	widget.fc = { set = set, index = index, round = Layout.IsRound(index) }
 	-- Its icon is a ring that reaches the edge of the picture: trimmed, the ring would be cut.
 	AddArt(widget, widget.fc.round, true)
 	-- A bright ring while what the button switches is on: the mouse pointer being out.
@@ -843,9 +846,43 @@ local function CreateRoleWidget(index, parent)
 		GameTooltip:Hide()
 	end)
 	widget:SetScript("OnClick", function(self)
-		ns.Options:OpenRoleMenu(self, index)
+		ns.Options:OpenRoleMenu(self, index, set)
 	end)
 	return widget
+end
+
+-- A button that targets a party member is dark while there is nobody for it to target, like a
+-- spell that cannot be cast: the numbered ones (the game's own commands) while that place in the
+-- party is empty, and the four that step through the party while the player is in none.
+-- Contributed by apoguita.
+local PARTY_PLACE, PARTY_STEP = {}, {}
+for place = 1, 4 do
+	PARTY_PLACE["TARGETPARTYMEMBER" .. place] = place
+end
+for _, job in ipairs(Layout.PARTY_JOBS) do
+	PARTY_STEP[job[1]] = true
+end
+
+-- Whether someone is in that place of the party. In a fight the game may seal the answer; a
+-- sealed one is taken for yes, so that a button is never dark with someone there.
+local function InParty(place)
+	local there = UnitExists("party" .. place)
+	return ns.IsSealed(there) or (there and true or false)
+end
+
+local function NobodyToTarget(command)
+	local place = PARTY_PLACE[command]
+	if place then
+		return not InParty(place)
+	elseif PARTY_STEP[command] then
+		for other = 1, 4 do
+			if InParty(other) then
+				return false
+			end
+		end
+		return true
+	end
+	return false
 end
 
 local mouseLit = false -- the controller's mouse pointer is out
@@ -855,7 +892,7 @@ local mouseLit = false -- the controller's mouse pointer is out
 -- of the game's it is trimmed on a square button; the addon's own icons are drawn to the edge.
 local function UpdateRoleWidget(widget)
 	local fc = widget.fc
-	local kind, command = Layout.ParseRole(ns.db.roles[fc.index])
+	local kind, command = Layout.ParseRole(Layout.GetRole(fc.set, fc.index))
 	local lit, dark, gameIcon = false, false, false
 	if kind == "cmd" then
 		local _, art = Layout.GetCommandInfo(command)
@@ -873,7 +910,7 @@ local function UpdateRoleWidget(widget)
 			fc.icon:SetTexture(ART .. art)
 		end
 		lit = form and active or (mouseLit and command == Layout.CURSOR_COMMAND)
-		dark = form ~= nil and name ~= nil and castable == false
+		dark = (form ~= nil and name ~= nil and castable == false) or NobodyToTarget(command)
 	end
 	local crop = gameIcon and not fc.round and ICON_CROP or 0
 	if fc.iconPart.crop ~= crop then
@@ -889,8 +926,15 @@ end
 -- Called by Mouse.lua (in combat too) when the mouse pointer comes out or goes away. Alpha only.
 function Buttons:SetMouseLit(out)
 	mouseLit = out
-	for _, widget in pairs(self.role) do
-		UpdateRoleWidget(widget)
+	self:UpdateRoleWidgets()
+end
+
+-- Draws every stand-in afresh. Pictures only, so in a fight too.
+function Buttons:UpdateRoleWidgets()
+	for _, widgets in pairs(self.layerRole) do
+		for _, widget in pairs(widgets) do
+			UpdateRoleWidget(widget)
+		end
 	end
 end
 
@@ -906,9 +950,8 @@ function Buttons:Create()
 			local button = CreateActionButton(set, index, parent)
 			self.action[set][index] = button
 			self.proxy[set][index] = CreateKeyButton(set, index, button)
-			if set == Layout.SET_NONE then
-				self.role[index] = CreateRoleWidget(index, parent)
-			end
+			self.layerRole[set] = self.layerRole[set] or {}
+			self.layerRole[set][index] = CreateRoleWidget(set, index, parent)
 		end
 	end
 	if secureClickMissing then
@@ -916,9 +959,10 @@ function Buttons:Create()
 	end
 end
 
--- True when a no-trigger button is an action slot; the other sets always are.
+-- True when a button is an action slot, which every button of a trigger set is unless the player
+-- gave it a job.
 function Buttons:IsActionSlot(set, index)
-	return set ~= Layout.SET_NONE or Layout.ParseRole(ns.db.roles[index]) == "action"
+	return Layout.ParseRole(Layout.GetRole(set, index)) == "action"
 end
 
 -- Out of combat. Hands the secure header (Bindings.lua) everything it needs to point each button
@@ -943,11 +987,9 @@ function Buttons:Assign()
 			button.fc.group = group
 			button:SetShown(isSlot)
 			proxy:SetShown(isSlot)
-			if set == Layout.SET_NONE then
-				local widget = self.role[index]
-				widget:SetShown(not isSlot)
-				UpdateRoleWidget(widget)
-			end
+			local widget = self.layerRole[set][index]
+			widget:SetShown(not isSlot)
+			UpdateRoleWidget(widget)
 		end
 	end
 	for stance = 1, Layout.NUM_STANCES do
@@ -986,8 +1028,10 @@ function Buttons:UpdateGlyphs()
 		button.fc.glyph:SetTexture(file)
 		button.fc.badge:SetTexture(file)
 	end
-	for index, widget in pairs(self.role) do
-		widget.fc.glyph:SetTexture(ART .. Layout.GetGlyph(index))
+	for _, widgets in pairs(self.layerRole) do
+		for index, widget in pairs(widgets) do
+			widget.fc.glyph:SetTexture(ART .. Layout.GetGlyph(index))
+		end
 	end
 end
 
@@ -1050,13 +1094,12 @@ ns.On("ACTIONBAR_SLOT_CHANGED", function(_, slot)
 end)
 
 -- A button that changes to a stance or form follows the game's own stance bar: which stances
--- there are, which one the character is in, which can be changed to. Pictures only, so in a
--- fight too.
-for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_USABLE" }) do
+-- there are, which one the character is in, which can be changed to. One that targets a party
+-- member follows who is in the party. Pictures only, so in a fight too.
+for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "UPDATE_SHAPESHIFT_FORM", "UPDATE_SHAPESHIFT_FORMS", "UPDATE_SHAPESHIFT_USABLE",
+	"GROUP_ROSTER_UPDATE" }) do
 	ns.On(event, function()
-		for _, widget in pairs(Buttons.role) do
-			UpdateRoleWidget(widget)
-		end
+		Buttons:UpdateRoleWidgets()
 	end)
 end
 

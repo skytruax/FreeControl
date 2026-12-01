@@ -3243,7 +3243,7 @@ test("the list of jobs: the pages, the mouse pointer, the game's common commands
 	rows["Paddle 2"]:GetScript("OnClick")(rows["Paddle 2"])
 	local labels = {}
 	for index, item in ipairs(menus.last.items) do labels[index] = item.text end
-	eq(table.concat(labels, " | "), "Nothing | FreeControl: next page | FreeControl: previous page | Interact (loot, talk, use) | Jump | Cancel / game menu | Target nearest enemy | Target previous enemy | Target nearest friend | Target yourself | Start attacking | Auto-run | Mouse pointer on / off | World map | Bags | Stance or form: Stealth | Target your target's target | Target party member 1 | Target party member 2 | Target party member 3 | Target party member 4 | Ping (hold for the wheel) | Character | Spellbook | Talents | Quest log | Friends and guild | Dismount | Sit or stand | Something else...", "in this order, with the character's own stances among them")
+	eq(table.concat(labels, " | "), "Nothing | FreeControl: next page | FreeControl: previous page | Interact (loot, talk, use) | Jump | Cancel / game menu | Target nearest enemy | Target previous enemy | Target nearest friend | Target yourself | Start attacking | Auto-run | Mouse pointer on / off | World map | Bags | Stance or form: Stealth | Target your target's target | Target party member 1 | Target party member 2 | Target party member 3 | Target party member 4 | Ping (hold for the wheel) | Character | Spellbook | Talents | Quest log | Friends and guild | Dismount | Sit or stand | Target next party member | Target previous party member | Target first party member | Target last party member | Invite target | Ask to join target's group | Leave party | Accept group invite or request | Target's menu (inspect, mark, ...) | Loot roll: Need | Loot roll: Greed | Loot roll: Pass | Back to the no-trigger set | Something else...", "in this order, with the character's own stances among them")
 	eq(menus.last.items[#menus.last.items].plain, true, "the last is something to do, not a job to have")
 	Pick(menus.last, "Mouse pointer on / off")
 	eq(M.userBindings.PADPADDLE2, "CLICK FreeControlMouse:LeftButton", "the mouse button can go on any button")
@@ -3991,7 +3991,8 @@ test("the menu of a no-trigger button offers the character's own stances and for
 	local labels = {}
 	for index, item in ipairs(menus.last.items) do labels[index] = item.text end
 	local list = table.concat(labels, " | ")
-	truthy(list:find("Bags | Stance or form: Battle Stance | Stance or form: Defensive Stance | Stance or form: Berserker Stance$"), "after the commands: " .. list)
+	truthy(list:find("Bags | Stance or form: Battle Stance | Stance or form: Defensive Stance | Stance or form: Berserker Stance | Target your target's target | "), "after the commands: " .. list)
+	truthy(list:find("Sit or stand | Next page | Previous page | Target next party member .* Loot roll: Pass | Back to the no%-trigger set$"), "and after the game's other commands, FreeControl's own jobs: " .. list)
 	Pick(menus.last, "Stance or form: Defensive Stance")
 	eq(ns.db.roles[1], "cmd:SHAPESHIFTBUTTON2", "picking one gives the button the game's command for it")
 	eq(Binding("PADDLEFT"), "cmd:SHAPESHIFTBUTTON2", "bound")
@@ -4485,7 +4486,7 @@ test("every control on the Mouse mode page has a tooltip", function()
 		eq(type(GameTooltip.lines[2]), "string", "control " .. index .. ": an explanation")
 		count = count + 1
 	end
-	eq(count, 6, "the switch, the game's own pointer, the two clicks and the two ends of the speed")
+	eq(count, 7, "the switch, the game's own pointer, the two clicks, the two ends of the speed and the wheel")
 end)
 
 test("a setup saved with mouse mode off has no mouse button, is told nothing about one, and keeps what it had", function()
@@ -5258,4 +5259,672 @@ test("a client without a stick pointer is told nothing about the game's pointer 
 	SlashCmdList.FREECONTROL("mouse off")
 	eq(Printed("The game still brings its own pointer out"), false, "there is no pointer to speak of")
 	eq(ns.db.roles[6], "action", "and Y is a slot all the same")
+end)
+
+---------------------------------------------------------------------------
+-- What was added for other ways of playing stays out of the way
+---------------------------------------------------------------------------
+-- Combinations, the switch for the game's own pointer, front targeting, Ping and the party
+-- members are there for whoever asks for them. A setup that asks for none of them plays as it
+-- did before they existed (version 1.7.0, which was run beside this one to check).
+test("a setup whose bumpers turn the page is left exactly as it was: nothing new is switched on, bound or held", function()
+	M.userBindings = { PADLSHOULDER = "CLICK FreeControlPagePrev:LeftButton", PADRSHOULDER = "CLICK FreeControlPageNext:LeftButton" }
+	Load({ introShown = true, mouseStep = 2, plainKeys = { PADLSHOULDER = true, PADRSHOULDER = true } }) -- as 1.7.0 saved it
+	eq(next(ns.db.standIns), nil, "no button is chosen to be held")
+	eq(ns.db.gamePointer, true, "the game's own pointer is left to the game")
+	eq(ns.db.frontTargeting, false, "and so is its pick of enemies")
+	-- What 1.9.0 added, most of it contributed by another player: off, all of it.
+	eq(ns.db.lockSets, false, "the triggers are held, not locked")
+	eq(ns.db.wheelTriggers, false, "and are triggers with the pointer out too")
+	eq(next(ns.db.layerRoles), nil, "every button of a trigger set is a slot")
+	local header = M.frames.FreeControlHeader
+	eq(header:GetAttribute("fc-lock-sets"), nil, "the bar was told none of it")
+	eq(header:GetAttribute("fc-wheel"), nil, "nor that")
+	for set = 1, 3 do
+		for index = 1, 8 do
+			eq(header:GetAttribute(("fc-kind-%d-%d"):format(set, index)), "click", "a slot")
+			eq(header:GetAttribute(("fc-target-%d-%d"):format(set, index)), ("FreeControlKey%d_%d"):format(set, index), "bound to its own key button")
+			eq(ns.Buttons.layerRole[set][index]:IsShown(), false, "with no job's picture over it")
+		end
+	end
+	local changed = {}
+	for name in pairs(ns.db.cvarBackup) do changed[#changed + 1] = name end
+	table.sort(changed)
+	eq(table.concat(changed, " "), "GamePadCursorLeftClick GamePadCursorRightClick GamePadEmulateCtrl GamePadEmulateShift SoftTargetIconGameObject SoftTargetInteract SoftTargetInteractArc SoftTargetInteractRange",
+		"the console variables changed are the eight that were changed before")
+	eq(M.cvars.GamePadCursorAutoEnable, "1", "the pointer still comes out for windows")
+	eq(M.cvars.GamePadCursorForTargeting, "1", "and to aim a spell")
+	eq(M.cvars.SoftTargetEnemyArc, "2", "the enemy the game picks is as the game has it")
+	eq(M.cvars.GamePadEmulateAlt, "none", "no button was made the Alt key")
+	eq(M.cvars.GamePadEmulateCtrl, "none", "and the bumper with a job is a plain button, as before")
+	eq(#M.savedBindings, 0, "no key binding was made or saved")
+	for key in pairs(M.bindings) do
+		eq(key:find("-", 1, true), nil, "FreeControl binds buttons, never a combination: " .. key)
+	end
+	for key, command in pairs(M.userBindings) do
+		truthy(key == "PADLSHOULDER" or key == "PADRSHOULDER", "the player's own bindings are the two they made: " .. key .. " = " .. command)
+	end
+	M.Tap("PADRSHOULDER")
+	ShowsPage(2, "RB still turns the page")
+	M.used = {}
+	M.KeyDown("PADLSHOULDER")
+	ShowsPage(1, "LB turns it back the moment it is pressed: it is not held for anything")
+	M.Tap("PADDRIGHT")
+	M.KeyUp("PADLSHOULDER")
+	eq(Used(), "183", "and D-pad Right pressed while LB is down is D-pad Right")
+	local rows = ComboRows()
+	eq(rows["Hold as Ctrl"]:GetText(), "No button", "the Combinations page shows no button held")
+	eq(rows["Hold as Alt"]:GetText(), "No button", "for any of the three")
+	eq(rows["Hold as Shift"]:GetText(), "No button", "and has changed nothing by being looked at")
+	eq(M.cvars.GamePadEmulateCtrl, "none", "the bumper is still plain")
+	eq(#M.savedBindings, 0, "and still nothing was bound")
+end)
+
+test("on a fresh install a held bumper changes nothing either, and Ping and the party members are bound to nothing", function()
+	Load()
+	eq(next(ns.db.standIns), nil, "no button is chosen to be held")
+	eq(ns.db.cvarBackup.GamePadEmulateCtrl, nil, "the bumper is left exactly as the game has it")
+	eq(ns.db.lockSets, false, "the triggers are held")
+	eq(ns.db.wheelTriggers, false, "the wheel is not on them")
+	eq(next(ns.db.layerRoles), nil, "and no button of a trigger set has a job")
+	for _, job in ipairs(ns.Layout.OWN_JOBS) do
+		eq(GetBindingKey(ns.Bindings.OWN_COMMANDS[job[1]]), nil, "nothing is bound to " .. job[2])
+	end
+	M.used, M.commands = {}, {}
+	M.KeyDown("PADLSHOULDER")
+	for _, key in ipairs({ "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN", "PAD3", "PAD2", "PAD1" }) do M.Tap(key) end
+	M.KeyUp("PADLSHOULDER")
+	eq(Used(), "181,182,183,184", "with the bumper held the D-pad casts its own four slots")
+	local commands = {}
+	for index, command in ipairs(M.commands) do commands[index] = command[1] .. " " .. command[2] end
+	eq(table.concat(commands, ", "), "INTERACTTARGET down, INTERACTTARGET up, TOGGLEGAMEMENU down, TOGGLEGAMEMENU up, JUMP down, JUMP up", "and X, B and A do what they do alone")
+	for key, command in pairs(M.userBindings) do
+		error("a fresh install has a binding nobody made: " .. key .. " = " .. command)
+	end
+	eq(#M.savedBindings, 0, "nothing was saved either")
+	for _, cvar in ipairs({ "GamePadCursorAutoEnable", "GamePadCursorForTargeting", "SoftTargetEnemyArc", "SoftTargetEnemy", "SoftTargetForce", "GamePadEmulateAlt" }) do
+		eq(ns.db.cvarBackup[cvar], nil, cvar .. " is not touched")
+	end
+end)
+
+---------------------------------------------------------------------------
+-- Jobs contributed by apoguita: the party, grouping up, loot rolls
+---------------------------------------------------------------------------
+-- Several of these scenarios are his, changed where the job was built differently here.
+local function Taps(...)
+	for _, key in ipairs({ ... }) do M.Tap(key) end
+end
+
+test("four jobs step through the party in a fight, skipping the places nobody is in", function()
+	local menus = UseMenus()
+	Load()
+	eq(GetBindingName(ns.Bindings.OWN_COMMANDS.FREECONTROL_PARTYNEXT), "FreeControl: target next party member", "the job has a name of its own as a key binding")
+	ns.Options:OpenRoleMenu(ns.Buttons.action[0][1], 1)
+	Pick(menus.last, "Target next party member")
+	eq(ns.db.roles[1], "cmd:FREECONTROL_PARTYNEXT", "a button on the bar takes the job")
+	eq(Binding("PADDLEFT"), "click:FreeControlPartyNext", "and is bound to the secure button for it")
+	local rows = ButtonRows()
+	rows["Paddle 1"]:GetScript("OnClick")(rows["Paddle 1"])
+	Pick(menus.last, "Target previous party member")
+	eq(M.userBindings.PADPADDLE1, "CLICK FreeControlPartyPrev:LeftButton", "and so does any other button, as a click on FreeControl's own")
+	truthy(ns.Bindings:IsOwnCommand(M.userBindings.PADPADDLE1), "which counts as one of FreeControl's commands")
+	truthy(ns.Options.Bind("PADPADDLE2", ns.Bindings.OWN_COMMANDS.FREECONTROL_PARTYFIRST), "first")
+	truthy(ns.Options.Bind("PADPADDLE3", ns.Bindings.OWN_COMMANDS.FREECONTROL_PARTYLAST), "last")
+
+	M.units = { party1 = true, party2 = true, party4 = true } -- nobody in the third place
+	M.EnterCombat()
+	local function Targeted() return table.concat(M.targeted, ",") end
+	M.Tap("PADPADDLE1")
+	eq(Targeted(), "party4", "previous, with nobody picked yet, is the last member there is")
+	M.Tap("PADDLEFT")
+	eq(Targeted(), "party4,party1", "next goes round to the first")
+	M.Tap("PADDLEFT")
+	eq(Targeted(), "party4,party1,party2", "and on to the second")
+	M.Tap("PADDLEFT")
+	eq(Targeted(), "party4,party1,party2,party4", "and past the empty place to the fourth")
+	Taps("PADPADDLE2", "PADPADDLE3")
+	eq(Targeted(), "party4,party1,party2,party4,party1,party4", "first and last, one target a press")
+	M.Tap("PADPADDLE1")
+	eq(Targeted(), "party4,party1,party2,party4,party1,party4,party2", "previous goes back from the member picked last, past the empty place")
+	M.units = {}
+	Taps("PADDLEFT", "PADPADDLE2")
+	eq(#M.targeted, 7, "with no party nothing is targeted")
+	M.LeaveCombat()
+	eq(#M.luaErrors, 0, "and nothing was blocked")
+end)
+
+test("invite and ask to join run the game's own chat commands, in a fight too", function()
+	Load({ roles = { "cmd:FREECONTROL_INVITE", "cmd:FREECONTROL_REQUESTINVITE", "action", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" }, mouseStep = 2 })
+	eq(Binding("PADDLEFT"), "click:FreeControlGroupInvite", "Invite target on a button of the bar")
+	M.Tap("PADDLEFT")
+	eq(table.concat(M.macroLines, " | "), "/invite", "runs /invite, which invites the target; once for a press and its release")
+	M.Tap("PADDUP")
+	eq(M.macroLines[2], "/requestinvite", "Ask to join runs /requestinvite, which asks the target")
+	M.EnterCombat()
+	Taps("PADDLEFT", "PADDUP")
+	eq(#M.macroLines, 4, "both work in a fight")
+	M.LeaveCombat()
+	ns.Options.Bind("PADPADDLE1", ns.Bindings.OWN_COMMANDS.FREECONTROL_INVITE)
+	eq(M.userBindings.PADPADDLE1, "CLICK FreeControlGroupInvite:LeftButton", "and they go on any other button, as key bindings")
+	M.Tap("PADPADDLE1")
+	eq(#M.macroLines, 5, "which run them too")
+end)
+
+test("Leave party makes the call the game's own menu makes, on the press", function()
+	Load({ roles = { "cmd:FREECONTROL_LEAVEPARTY", "action", "action", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" }, mouseStep = 2 })
+	eq(Binding("PADDLEFT"), "click:FreeControlGroupLeave", "the job on a button of the bar")
+	M.Tap("PADDLEFT")
+	eq(M.partiesLeft, 1, "left once, for a press and its release")
+	eq(#M.macroLines, 0, "with no macro: nothing the game would ask leave for")
+	M.EnterCombat()
+	M.Tap("PADDLEFT")
+	eq(M.partiesLeft, 2, "in a fight too")
+	M.LeaveCombat()
+	C_PartyInfo = nil
+	M.Tap("PADDLEFT")
+	eq(#M.luaErrors, 0, "and on a client without that call it does nothing rather than fail")
+end)
+
+test("Accept group invite or request says yes to the game's question about a group, and to no other", function()
+	Load({ roles = { "cmd:FREECONTROL_ACCEPTGROUP", "action", "action", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" }, mouseStep = 2 })
+	eq(Binding("PADDLEFT"), "click:FreeControlGroupAccept", "the job on a button of the bar")
+	M.Tap("PADDLEFT")
+	eq(#M.popupAnswers, 0, "with nothing asked it does nothing")
+	M.Ask("DELETE_ITEM")
+	M.Tap("PADDLEFT")
+	eq(#M.popupAnswers, 0, "a question about something else is not answered")
+	M.Ask("PARTY_INVITE")
+	M.Tap("PADDLEFT")
+	eq(#M.popupAnswers, 1, "an invitation is accepted, once for a press and its release")
+	eq(M.popupAnswers[1].which, "PARTY_INVITE", "that one")
+	eq(M.popupAnswers[1].button, 1, "by its first button, Accept")
+	M.Ask("GROUP_INVITE_CONFIRMATION")
+	M.EnterCombat()
+	M.Tap("PADDLEFT")
+	eq(M.popupAnswers[2].which, "GROUP_INVITE_CONFIRMATION", "and so is someone asking to join, in a fight too")
+	M.LeaveCombat()
+end)
+
+test("Target's menu opens the game's own menu for the target, and brings the pointer out to work it", function()
+	Load({ roles = { "cmd:FREECONTROL_TARGETMENU", "action", "action", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" }, mouseStep = 2 })
+	eq(Binding("PADDLEFT"), "click:FreeControlGroupMenu", "the job on a button of the bar")
+	M.Tap("PADDLEFT")
+	M.Advance(0.02)
+	eq(#M.menusOpened, 1, "the button is pressed with nobody targeted: the game has no menu to show")
+	eq(M.PointerVisible(), false, "and the pointer stays away")
+	M.target = "Friend"
+	M.Tap("PADDLEFT")
+	M.Advance(0.02)
+	eq(M.menusOpened[2], "target", "with a target it is the target's menu")
+	eq(M.PointerVisible(), true, "and the mouse pointer is out to pick from it")
+	M.sealTarget = true
+	M.EnterCombat()
+	M.Tap("PADDLEFT")
+	eq(#M.menusOpened, 3, "in a fight too")
+	M.LeaveCombat()
+	SlashCmdList.FREECONTROL("mouse off")
+	M.GameHidesPointer()
+	M.printed = {}
+	M.Tap("PADDLEFT")
+	M.Advance(0.02)
+	eq(#M.menusOpened, 4, "with mouse mode off the menu still opens")
+	eq(M.cursorControl, false, "but the pointer is left to the mouse")
+	eq(#M.printed, 0, "and nothing is said about a pointer nobody asked for")
+	eq(#M.luaErrors, 0, "and nothing went wrong along the way")
+end)
+
+local ROLL_ROLES = { "cmd:FREECONTROL_ROLLNEED", "cmd:FREECONTROL_ROLLGREED", "cmd:FREECONTROL_ROLLPASS", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" }
+
+test("Need, Greed and Pass answer the items being rolled for, one at a press", function()
+	Load({ roles = ROLL_ROLES, mouseStep = 2 })
+	eq(Binding("PADDLEFT"), "click:FreeControlLootNeed", "Need on a button of the bar")
+	local function Made()
+		local out = {}
+		for index, made in ipairs(M.rollsMade) do out[index] = made.id .. ":" .. made.kind end
+		return table.concat(out, " ")
+	end
+	M.Tap("PADDLEFT")
+	eq(Made(), "", "with nothing being rolled for there is nothing to answer")
+	truthy(Printed("No item is being rolled for"), "and it says so")
+	M.rolls = { { id = 11, name = "Sword" }, { id = 12, name = "Ring" }, { id = 13, name = "Cloth", canNeed = false }, { id = 14, name = "Gem", canGreed = false } }
+	M.Tap("PADDLEFT")
+	eq(Made(), "11:1", "Need: the first item, once for a press and its release")
+	truthy(Printed("Need: %[Sword%]"), "named in chat, so it is clear which item that was")
+	M.Tap("PADDUP")
+	eq(Made(), "11:1 12:2", "Greed: the next one, not the one already answered")
+	M.Tap("PADDLEFT")
+	eq(Made(), "11:1 12:2", "an item that cannot be needed is not")
+	truthy(Printed("You cannot roll Need on %[Cloth%]"), "and it says why nothing happened")
+	M.EnterCombat()
+	M.Tap("PADDRIGHT")
+	eq(Made(), "11:1 12:2 13:0", "Pass, in a fight too")
+	M.LeaveCombat()
+	M.Tap("PADDUP")
+	eq(Made(), "11:1 12:2 13:0", "an item that cannot be rolled Greed on is not")
+	truthy(Printed("You cannot roll Greed on %[Gem%]"), "said as well")
+	M.Tap("PADDRIGHT")
+	eq(Made(), "11:1 12:2 13:0 14:0", "Pass is always open")
+	M.printed = {}
+	M.Tap("PADDRIGHT")
+	eq(Made(), "11:1 12:2 13:0 14:0", "every item answered: nothing more to do")
+	truthy(Printed("No item is being rolled for"), "and it says so again")
+	M.rolls = { { id = 15, name = "Staff" } }
+	M.Tap("PADDLEFT")
+	eq(Made(), "11:1 12:2 13:0 14:0 15:1", "a roll that starts later is answered like the first")
+	ns.Options.Bind("PADPADDLE1", ns.Bindings.OWN_COMMANDS.FREECONTROL_ROLLPASS)
+	eq(M.userBindings.PADPADDLE1, "CLICK FreeControlLootPass:LeftButton", "the jobs go on any other button too")
+end)
+
+test("an item that binds when picked up is confirmed by pressing the same roll again", function()
+	Load({ roles = ROLL_ROLES, mouseStep = 2 })
+	M.rolls = { { id = 21, name = "Helm", bop = true }, { id = 22, name = "Boots", bop = true }, { id = 23, name = "Gem" } }
+	M.Tap("PADDLEFT")
+	truthy(M.popups.CONFIRM_LOOT_ROLL, "Need on it: the game asks first")
+	eq(#M.popupAnswers, 0, "and nothing is confirmed by one press")
+	M.Tap("PADDLEFT")
+	eq(#M.popupAnswers, 1, "Need again says yes to that question")
+	eq(M.popupAnswers[1].which, "CONFIRM_LOOT_ROLL", "that one")
+	eq(#M.rollsMade, 1, "without answering another item")
+	M.Tap("PADDLEFT")
+	eq(M.rollsMade[2].id, 22, "the next item: Need")
+	truthy(M.popups.CONFIRM_LOOT_ROLL, "asked again")
+	M.Tap("PADDRIGHT")
+	eq(M.popups.CONFIRM_LOOT_ROLL, nil, "Pass instead takes the question back")
+	eq(M.rollsMade[3].id .. ":" .. M.rollsMade[3].kind, "22:0", "and passes on that same item")
+	eq(#M.popupAnswers, 1, "nothing more was confirmed")
+	truthy(Printed("Pass instead: %[Boots%]"), "and chat says so")
+	M.Tap("PADDUP")
+	eq(M.rollsMade[4].id .. ":" .. M.rollsMade[4].kind, "23:2", "the third item: Greed, with no question")
+end)
+
+test("a job that targets a party member is dark while there is nobody for it to target", function()
+	local roles = { "cmd:TARGETPARTYMEMBER1", "cmd:TARGETPARTYMEMBER3", "cmd:FREECONTROL_PARTYNEXT", "cmd:JUMP",
+		"cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:FREECONTROL_PARTYLAST" }
+	Load({ roles = roles, mouseStep = 2 })
+	local function Shade(index)
+		return ns.Buttons.role[index].fc.icon.calls.SetVertexColor[1]
+	end
+	eq(Shade(1), 0.4, "alone: Target party member 1 is dark")
+	eq(Shade(2), 0.4, "and so is 3")
+	eq(Shade(3), 0.4, "and next party member")
+	eq(Shade(8), 0.4, "and last")
+	eq(Shade(4), 1, "Jump is never dark")
+	eq(Shade(5), 1, "nor Interact")
+	M.units = { party1 = true }
+	M.Fire("GROUP_ROSTER_UPDATE")
+	eq(Shade(1), 1, "someone joined: their button is bright")
+	eq(Shade(2), 0.4, "the third place is still empty")
+	eq(Shade(3), 1, "next has someone to go to")
+	eq(Shade(8), 1, "and so has last")
+	M.units = { party1 = true, party3 = true }
+	M.sealUnits = true
+	M.EnterCombat()
+	M.Fire("GROUP_ROSTER_UPDATE")
+	eq(Shade(2), 1, "a third joined, in a fight where the game does not say who is there: taken as there")
+	M.LeaveCombat()
+	M.units = {}
+	M.Fire("GROUP_ROSTER_UPDATE")
+	eq(Shade(1), 0.4, "the party broke up: dark again")
+	eq(Shade(3), 0.4, "all of them")
+end)
+
+test("every job a button on the bar can have has a picture of its own to wear", function()
+	Load()
+	local seen = 0
+	for _, jobs in ipairs({ ns.Layout.COMMANDS, ns.Layout.MORE_JOBS, ns.Layout.OWN_JOBS }) do
+		for _, job in ipairs(jobs) do
+			local label, art = ns.Layout.GetCommandInfo(job[1])
+			eq(label, job[2], "the name of " .. job[1])
+			eq(art, job[3], "its picture")
+			truthy(FileExists("FreeControl/Art/" .. art .. ".tga"), "the file for " .. job[2] .. ": " .. tostring(art))
+			seen = seen + 1
+		end
+	end
+	eq(seen, 12 + 13 + 15, "the game's twelve, thirteen more of the game's, and FreeControl's fifteen")
+end)
+
+test("the game's Key Bindings screen still lists the two page arrows and nothing else of FreeControl's", function()
+	local names = {}
+	for name in ReadFile("FreeControl/Bindings.xml"):gmatch('<Binding name="([^"]+)"') do names[#names + 1] = name end
+	eq(table.concat(names, " | "), "CLICK FreeControlPageNext:LeftButton | CLICK FreeControlPagePrev:LeftButton", "the new jobs are offered on FreeControl's own pages, not listed there")
+end)
+
+---------------------------------------------------------------------------
+-- A job on any button
+---------------------------------------------------------------------------
+test("a button of a trigger set can be given a job, and is a slot again when the job is taken away", function()
+	local menus = UseMenus()
+	Load()
+	eq(ns.Layout.GetRole(1, 8), "action", "out of the box LT + A is a slot, like the other 23")
+	eq(next(ns.db.layerRoles), nil, "with nothing written down for any of them")
+	local panel = ns.Options.panel
+	Open(panel)
+	local chooser, rows
+	local function Rows()
+		rows = {}
+		for _, frame in ipairs(M.all) do
+			if frame:GetParent() == panel and frame.Sync and frame.GetText then
+				local point = frame.__calls.SetPoint
+				for _, label in ipairs(panel.__texts) do
+					local at = label.calls.SetPoint
+					if at and point and at[1] == "TOPLEFT" and at[2] == point[2] - 126 and at[3] == point[3] - 4 then
+						rows[label:GetText() or ""] = frame
+					end
+				end
+			end
+		end
+		chooser = rows["Buttons with"]
+	end
+	Rows()
+	eq(chooser:GetText(), "No trigger", "the eight rows are the no-trigger buttons to begin with")
+	eq(rows.A:GetText(), "Jump", "A jumps")
+	chooser:GetScript("OnClick")(chooser)
+	local labels = {}
+	for index, item in ipairs(menus.last.items) do labels[index] = item.text end
+	eq(table.concat(labels, " | "), "No trigger | LT | RT | LT + RT", "any of the four sets can be looked at")
+	Pick(menus.last, "LT")
+	eq(chooser:GetText(), "LT", "now they are the left set's")
+	eq(rows.A:GetText(), "Action slot", "where A is a slot")
+	rows.A:GetScript("OnEnter")(rows.A)
+	truthy(GameTooltip.lines[2]:find("What this button does in the LT set%."), "the tip names the set")
+	rows.A:GetScript("OnClick")(rows.A)
+	for _, item in ipairs(menus.last.items) do
+		truthy(item.text ~= "Mouse pointer on / off", "the mouse button is one of the no-trigger buttons: not offered here")
+	end
+	Pick(menus.last, "Next page")
+	eq(ns.Layout.GetRole(1, 8), "cmd:FREECONTROL_NEXTPAGE", "LT + A turns the page")
+	eq(ns.db.layerRoles[1][8], "cmd:FREECONTROL_NEXTPAGE", "which is written down")
+	eq(rows.A:GetText(), "Next page", "and shown on its row")
+	eq(ns.Buttons:IsActionSlot(1, 8), false, "it is no slot any more")
+	eq(M.frames.FreeControlButton1_8:IsShown(), false, "its slot is off the bar")
+	local stand = ns.Buttons.layerRole[1][8]
+	truthy(stand:IsShown(), "and the job's picture is in its place")
+	eq(stand.fc.icon:GetTexture(), ns.ART .. "Role-PageNext", "the page arrow")
+	stand:GetScript("OnEnter")(stand)
+	eq(GameTooltip.lines[1], "LT + A", "named for the set and the button")
+	eq(GameTooltip.lines[2], "Next page", "and for the job")
+	eq(Binding("PAD1"), "cmd:JUMP", "with no trigger A still jumps")
+	M.EnterCombat()
+	M.KeyDown("PADLTRIGGER")
+	eq(Binding("PAD1"), "click:FreeControlPageNext", "with LT held A is the page arrow")
+	M.Tap("PAD1")
+	M.KeyUp("PADLTRIGGER")
+	eq(ns.db.page, 2, "and turns the page, in a fight")
+	eq(Slots(1), "213 214 215 216 217 218 219 -", "where the left set shows page 2's slots, and none for the button with the job")
+	M.KeyDown("PADRTRIGGER")
+	eq(Binding("PAD1"), "click:FreeControlKey2_8", "RT + A is the slot it always was")
+	M.KeyUp("PADRTRIGGER")
+	M.LeaveCombat()
+	eq(ns.Buttons:IsActionSlot(1, 8), false, "the job is the same on every page")
+	M.printed = {}
+	SlashCmdList.FREECONTROL("status")
+	truthy(Printed("Triggers: held%. Buttons of the trigger sets that are not slots: LT %+ A = cmd:FREECONTROL_NEXTPAGE$"), "status lists it")
+	stand:GetScript("OnClick")(stand)
+	eq(Selected(menus.last), "Next page", "clicked on the bar: its menu marks the job it has")
+	Pick(menus.last, "Action slot")
+	eq(ns.Layout.GetRole(1, 8), "action", "and it is made a slot again")
+	eq(next(ns.db.layerRoles), nil, "nothing is left written down")
+	truthy(M.frames.FreeControlButton1_8:IsShown(), "the slot is back")
+	eq(stand:IsShown(), false, "and the picture gone")
+	chooser:GetScript("OnClick")(chooser)
+	Pick(menus.last, "No trigger")
+	eq(rows.A:GetText(), "Jump", "back on the no-trigger buttons, A jumps as before")
+	rows.A:GetScript("OnEnter")(rows.A)
+	truthy(GameTooltip.lines[2]:find("^What this button does while no trigger is held%."), "and the tip is the one it had")
+end)
+
+test("a job on a button that changes with the stance takes the button out of the stance's set", function()
+	M.class = "WARRIOR"
+	M.form, M.bonusbar = 1, 1
+	Load({ layerRoles = { [2] = { [1] = "cmd:FREECONTROL_PARTYNEXT" } } })
+	eq(Slots(2), "- 266 267 268 269 270 271 272", "RT + D-pad Left has a job: no slot, in Battle Stance either")
+	M.KeyDown("PADRTRIGGER")
+	eq(Binding("PADDLEFT"), "click:FreeControlPartyNext", "it is bound to the job")
+	eq(Binding("PADDUP"), "click:FreeControlKey2_2", "and its neighbour to the stance's slot")
+	M.KeyUp("PADRTRIGGER")
+end)
+
+test("saved jobs for the trigger sets that make no sense are dropped", function()
+	Load({ layerRoles = {
+		[1] = { [8] = "cmd:JUMP", [9] = "cmd:JUMP", [2] = "fly", [3] = "action", [4] = "cmd:FREECONTROL_TOGGLECURSOR" },
+		[0] = { [1] = "cmd:JUMP" },
+		[4] = { [1] = "cmd:JUMP" },
+		[2] = "everything",
+		two = { [1] = "cmd:JUMP" },
+	} })
+	eq(ns.db.layerRoles[1][8], "cmd:JUMP", "a job on a button of a trigger set is kept")
+	eq(ns.db.layerRoles[1][9], nil, "there is no ninth button")
+	eq(ns.db.layerRoles[1][2], nil, "nor a job called fly")
+	eq(ns.db.layerRoles[1][3], nil, "a slot is not written down")
+	eq(ns.db.layerRoles[1][4], nil, "and the mouse button is a no-trigger button")
+	eq(ns.db.layerRoles[0], nil, "the no-trigger buttons have their jobs elsewhere")
+	eq(ns.db.layerRoles[4], nil, "there is no fifth set")
+	eq(ns.db.layerRoles[2], nil, "a set's jobs are a list")
+	eq(ns.db.layerRoles.two, nil, "and sets go by number")
+	eq(Binding("PAD1"), "cmd:JUMP", "the bar works")
+end)
+
+test("a page arrow on a button of the bar turns the page, and a combination can have one of FreeControl's own jobs", function()
+	M.userBindings = { ["CTRL-PADDUP"] = "CLICK FreeControlPartyNext:LeftButton" }
+	Load({ roles = { "cmd:FREECONTROL_NEXTPAGE", "cmd:FREECONTROL_PREVPAGE", "action", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" }, mouseStep = 2 })
+	eq(Binding("PADDLEFT"), "click:FreeControlPageNext", "D-pad Left is the next page arrow")
+	M.EnterCombat()
+	M.Tap("PADDLEFT")
+	eq(ns.db.page, 2, "it turns the page in a fight")
+	eq(Slots(1), PAGE[2][1], "to page 2's slots")
+	M.Tap("PADDUP")
+	eq(ns.db.page, 1, "and D-pad Up turns it back")
+	M.LeaveCombat()
+	eq(ns.Buttons.role[1].fc.icon:GetTexture(), ns.ART .. "Role-PageNext", "each wears its arrow")
+	local _, order = ComboRows()
+	eq(order[4], "LB + D-pad Up", "a combination bound to one of FreeControl's own jobs is on the Combinations page")
+	local rows = ComboRows()
+	eq(rows["LB + D-pad Up"]:GetText(), "Target next party member", "with the job's name")
+end)
+
+---------------------------------------------------------------------------
+-- Triggers that lock their set (contributed by apoguita; off unless asked for)
+---------------------------------------------------------------------------
+test("out of the box a set is up while its trigger is held, and the way back to the no-trigger set has nothing to do", function()
+	M.userBindings = { PADPADDLE1 = "CLICK FreeControlSetRelease:LeftButton" }
+	Load()
+	eq(ns.db.lockSets, false, "the triggers do not lock")
+	M.Tap("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 0, "a trigger pressed and let go leaves no set up")
+	M.KeyDown("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 1, "held, its set is up")
+	M.Tap("PADPADDLE1")
+	eq(ns.Bindings:GetActiveSet(), 1, "the job that takes a locked set down does nothing to a held one")
+	M.KeyUp("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 0, "and let go, the set is down")
+end)
+
+test("with the triggers set to lock, a press puts a set up until the next press, in a fight too", function()
+	M.userBindings = { PADPADDLE1 = "CLICK FreeControlSetRelease:LeftButton" }
+	Load({ lockSets = true })
+	local left, right = "PADLTRIGGER", "PADRTRIGGER"
+	for _, combat in ipairs({ false, true }) do
+		if combat then M.EnterCombat() end
+		M.Tap(left)
+		eq(ns.Bindings:GetActiveSet(), 1, "LT pressed and let go: the left set stays up")
+		eq(Binding("PAD1"), "click:FreeControlKey1_8", "with its buttons bound")
+		M.Tap(left)
+		eq(ns.Bindings:GetActiveSet(), 0, "LT again takes it down")
+		Taps(left, right)
+		eq(ns.Bindings:GetActiveSet(), 2, "RT while the left set is up puts the right one up instead")
+		M.Tap(right)
+		eq(ns.Bindings:GetActiveSet(), 0, "RT again takes it down")
+		M.KeyDown(left)
+		M.KeyDown(right)
+		M.KeyUp(right)
+		M.KeyUp(left)
+		eq(ns.Bindings:GetActiveSet(), 3, "both together: the set of both stays up")
+		eq(Binding("PAD3"), "click:FreeControlKey3_5", "bound")
+		M.KeyDown(right)
+		M.KeyDown(left)
+		M.KeyUp(left)
+		M.KeyUp(right)
+		eq(ns.Bindings:GetActiveSet(), 0, "both together again take it down, whichever is pressed first")
+		M.Tap(right)
+		M.Tap("PADPADDLE1")
+		eq(ns.Bindings:GetActiveSet(), 0, "a button with the job takes a locked set down")
+		eq(Binding("PAD1"), "cmd:JUMP", "and the no-trigger buttons are back")
+		M.Tap("PADPADDLE1")
+		eq(ns.Bindings:GetActiveSet(), 0, "pressed with no set up it changes nothing")
+		M.KeyDown("PADPADDLE1")
+		M.Tap(left)
+		M.KeyUp("PADPADDLE1")
+		eq(ns.Bindings:GetActiveSet(), 1, "it acts on its press: letting it go takes down nothing that was locked meanwhile")
+		M.Tap(left)
+		if combat then M.LeaveCombat() end
+	end
+end)
+
+test("locking is a tick box and a chat command, and a locked set does not outlive the setting", function()
+	Load()
+	local panel = ns.Options.panel
+	Open(panel)
+	local box = TickBox(panel, "Triggers lock their set")
+	eq(box:GetChecked(), false, "not ticked unless asked for")
+	box:GetScript("OnEnter")(box)
+	truthy(GameTooltip.lines[2]:find("^Unticked, a set is up for as long as you hold its trigger%."), "the tip says what each way is")
+	Tick(box, true)
+	eq(ns.db.lockSets, true, "ticked: saved")
+	M.Tap("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 1, "and the triggers lock")
+	M.printed = {}
+	SlashCmdList.FREECONTROL("status")
+	truthy(Printed("Triggers: lock their set%."), "status says so")
+	SlashCmdList.FREECONTROL("triggers hold")
+	eq(ns.db.lockSets, false, "switched back from chat")
+	eq(box:GetChecked(), false, "the box follows")
+	eq(ns.Bindings:GetActiveSet(), 0, "and the set that was locked is down")
+	M.Tap("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 0, "a tap leaves nothing up again")
+	SlashCmdList.FREECONTROL("triggers lock")
+	eq(ns.db.lockSets, true, "and on from chat")
+	eq(ns.Bindings:GetActiveSet(), 0, "the set that was locked before does not come back with the setting")
+	M.Tap("PADRTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 2, "which locks")
+	SlashCmdList.FREECONTROL("off")
+	SlashCmdList.FREECONTROL("on")
+	eq(ns.Bindings:GetActiveSet(), 0, "FreeControl switched off and on starts with no set up")
+end)
+
+---------------------------------------------------------------------------
+-- The mouse wheel on the triggers (contributed by apoguita; off unless asked for)
+---------------------------------------------------------------------------
+test("out of the box the triggers are triggers while the pointer is out", function()
+	Load()
+	eq(ns.db.wheelTriggers, false, "the wheel is not on the triggers")
+	M.Tap("PAD4")
+	M.Advance(0.02)
+	eq(M.PointerVisible(), true, "the pointer is out")
+	eq(Binding("PADLTRIGGER"), "click:FreeControlTrigger1", "and LT is still the left trigger")
+	M.KeyDown("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 1, "which puts its set up")
+	M.KeyUp("PADLTRIGGER")
+	eq(M.zoomed, 0, "nothing was zoomed")
+end)
+
+test("with the wheel on the triggers, they scroll while the pointer is out and are triggers when it is away", function()
+	Load()
+	SlashCmdList.FREECONTROL("wheel on")
+	eq(ns.db.wheelTriggers, true, "saved")
+	eq(Binding("PADLTRIGGER"), "click:FreeControlTrigger1", "with the pointer away LT is the left trigger")
+	M.EnterCombat()
+	M.Tap("PAD4")
+	M.Advance(0.02)
+	eq(Binding("PADLTRIGGER"), "click:FreeControlWheel1", "the pointer comes out, in a fight: LT is the wheel, up")
+	eq(Binding("PADRTRIGGER"), "click:FreeControlWheel2", "and RT the wheel, down")
+	M.Tap("PADLTRIGGER")
+	eq(M.zoomed, 1, "over the world one press zooms the camera in a notch")
+	eq(ns.Bindings:GetActiveSet(), 0, "and puts no set up")
+	M.Tap("PADRTRIGGER")
+	M.Tap("PADRTRIGGER")
+	eq(M.zoomed, -1, "RT zooms out")
+	local list = CreateFrame("Frame", nil, UIParent)
+	local row = CreateFrame("Frame", nil, list)
+	local turned = {}
+	list:SetScript("OnMouseWheel", function(_, direction) turned[#turned + 1] = direction end)
+	M.mouseOver = row
+	M.Tap("PADLTRIGGER")
+	M.Tap("PADRTRIGGER")
+	eq(table.concat(turned, ","), "1,-1", "over a window that scrolls, the window is given the wheel: the frame under the pointer or the first above it that takes it")
+	eq(M.zoomed, -1, "and the camera is left alone")
+	M.KeyDown("PADLTRIGGER")
+	eq(#turned, 3, "held: one notch at once")
+	M.Advance(0.2)
+	eq(#turned, 3, "and no more for a moment")
+	M.Advance(0.2)
+	eq(#turned, 4, "then it goes on turning")
+	M.Advance(0.1)
+	eq(#turned, 5, "at a steady pace")
+	M.KeyUp("PADLTRIGGER")
+	M.Advance(0.5)
+	eq(#turned, 5, "until it is let go")
+	M.KeyDown("PADRTRIGGER")
+	M.Tap("PAD4")
+	M.Advance(0.5)
+	eq(M.PointerVisible(), false, "the pointer is put away with RT still held")
+	eq(#turned, 6, "and the wheel stops with it")
+	M.KeyUp("PADRTRIGGER")
+	eq(Binding("PADLTRIGGER"), "click:FreeControlTrigger1", "LT is the left trigger again")
+	M.KeyDown("PADLTRIGGER")
+	eq(ns.Bindings:GetActiveSet(), 1, "and puts its set up")
+	M.KeyUp("PADLTRIGGER")
+	M.LeaveCombat()
+	M.printed = {}
+	SlashCmdList.FREECONTROL("status")
+	truthy(Printed("While the pointer is out the two triggers turn the mouse wheel%."), "status says the wheel is on them")
+	SlashCmdList.FREECONTROL("wheel off")
+	M.Tap("PAD4")
+	M.Advance(0.02)
+	eq(Binding("PADLTRIGGER"), "click:FreeControlTrigger1", "switched off, LT stays a trigger with the pointer out")
+	M.printed = {}
+	SlashCmdList.FREECONTROL("status")
+	eq(Printed("turn the mouse wheel"), false, "and status no longer says otherwise")
+end)
+
+test("the wheel has a tick box on the Mouse mode page, and a client without a pointer has no wheel", function()
+	Load()
+	local panel = ns.Options.mousePanel
+	Open(panel)
+	local box = TickBox(panel, "Triggers turn the mouse wheel")
+	eq(box:GetChecked(), false, "not ticked unless asked for")
+	Tick(box, true)
+	eq(ns.db.wheelTriggers, true, "ticked: saved")
+	eq(M.frames.FreeControlHeader:GetAttribute("fc-wheel"), true, "and the bar is told")
+	SlashCmdList.FREECONTROL("wheel off")
+	eq(box:GetChecked(), false, "the box follows what is typed in chat")
+	eq(M.frames.FreeControlHeader:GetAttribute("fc-wheel"), nil, "and the bar is told that too")
+end)
+
+test("a client without a stick pointer has no wheel on its triggers", function()
+	SetGamePadCursorControl = nil
+	Load({ wheelTriggers = true })
+	eq(M.frames.FreeControlHeader:GetAttribute("fc-wheel"), nil, "there is no pointer to be out")
+	eq(Binding("PADLTRIGGER"), "click:FreeControlTrigger1", "LT is the left trigger")
+end)
+
+test("saved settings for the lock and the wheel that make no sense go back to off", function()
+	Load({ lockSets = "yes", wheelTriggers = 1 })
+	eq(ns.db.lockSets, false, "the triggers are held")
+	eq(ns.db.wheelTriggers, false, "and the wheel is not on them")
+end)
+
+test("Reset position, beside Lock position, puts the bar back where it started at its normal size", function()
+	Load({ point = { 120, 400 }, scale = 1.4 })
+	local panel = ns.Options.panel
+	Open(panel)
+	local reset
+	for _, frame in ipairs(M.all) do
+		if frame:GetParent() == panel and frame:GetText() == "Reset position" then reset = frame end
+	end
+	local lock = TickBox(panel, "Lock position")
+	eq(reset.__calls.SetPoint[3], lock.__calls.SetPoint[3] - 2, "the button sits on the tick box's row")
+	reset:GetScript("OnClick")(reset)
+	eq(ns.db.point[1], ns.DEFAULTS.point[1], "back across")
+	eq(ns.db.point[2], ns.DEFAULTS.point[2], "and down")
+	eq(ns.db.scale, ns.DEFAULTS.scale, "at its normal size")
 end)

@@ -178,25 +178,96 @@ Layout.OTHER_KEYS = {
 	"PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4",
 }
 
--- Game commands offered for them on top of Layout.COMMANDS: { binding name, label }. The names
--- are the ones the Key Bindings screen uses (Blizzard_FrameXML/Bindings_Camelot.xml).
+-- Game commands offered on top of Layout.COMMANDS: { binding name, label, art file }. The names
+-- are the ones the Key Bindings screen uses (Blizzard_FrameXML/Bindings_Camelot.xml). Each has a
+-- picture of its own, if only in its colour, so that a row of them on the bar can be told apart.
 Layout.MORE_JOBS = {
-	{ "ASSISTTARGET", "Target your target's target" },
-	{ "TARGETPARTYMEMBER1", "Target party member 1" },
-	{ "TARGETPARTYMEMBER2", "Target party member 2" },
-	{ "TARGETPARTYMEMBER3", "Target party member 3" },
-	{ "TARGETPARTYMEMBER4", "Target party member 4" },
+	{ "ASSISTTARGET", "Target your target's target", "Role-Assist" },
+	{ "TARGETPARTYMEMBER1", "Target party member 1", "Role-Party1" },
+	{ "TARGETPARTYMEMBER2", "Target party member 2", "Role-Party2" },
+	{ "TARGETPARTYMEMBER3", "Target party member 3", "Role-Party3" },
+	{ "TARGETPARTYMEMBER4", "Target party member 4", "Role-Party4" },
 	-- The game's own Ping key (Blizzard_PingUI/Bindings.xml): a press pings what is under the
 	-- pointer or in the middle of the screen, and holding it brings up the wheel of pings.
-	{ "TOGGLEPINGLISTENER", "Ping (hold for the wheel)" },
-	{ "TOGGLECHARACTER0", "Character" },
-	{ "TOGGLESPELLBOOK", "Spellbook" },
-	{ "TOGGLETALENTS", "Talents" },
-	{ "TOGGLEQUESTLOG", "Quest log" },
-	{ "TOGGLESOCIAL", "Friends and guild" },
-	{ "DISMOUNT", "Dismount" },
-	{ "SITORSTAND", "Sit or stand" },
+	{ "TOGGLEPINGLISTENER", "Ping (hold for the wheel)", "Role-Ping" },
+	{ "TOGGLECHARACTER0", "Character", "Role-Character" },
+	{ "TOGGLESPELLBOOK", "Spellbook", "Role-Spellbook" },
+	{ "TOGGLETALENTS", "Talents", "Role-Talents" },
+	{ "TOGGLEQUESTLOG", "Quest log", "Role-Quests" },
+	{ "TOGGLESOCIAL", "Friends and guild", "Role-Social" },
+	{ "DISMOUNT", "Dismount", "Role-Dismount" },
+	{ "SITORSTAND", "Sit or stand", "Role-Sit" },
 }
+
+---------------------------------------------------------------------------
+-- Jobs that are FreeControl's own
+---------------------------------------------------------------------------
+-- Not game commands: each is a click on a button Bindings.lua makes for it, a secure one where
+-- the job has to work in a fight. { the name a role is saved under, label, art file, the
+-- button's name }. A button on the bar that is given one is bound to that button by the secure
+-- header; a bumper, a paddle or a combination gets it as a key binding of the player's own
+-- ("CLICK <button>:LeftButton"), as the two page arrows always were.
+--
+-- All but the page arrows were contributed by apoguita (pull requests 1 to 4), and are here as
+-- he built them unless a comment says otherwise.
+
+-- The two arrows of the page selector (Bars.lua makes those buttons).
+Layout.PAGE_JOBS = {
+	{ "FREECONTROL_NEXTPAGE", "Next page", "Role-PageNext", "FreeControlPageNext" },
+	{ "FREECONTROL_PREVPAGE", "Previous page", "Role-PagePrev", "FreeControlPagePrev" },
+}
+
+-- Stepping through the party without a button for each member: next and previous from the member
+-- picked last, and the first and the last there is, each skipping the places nobody is in.
+Layout.PARTY_JOBS = {
+	{ "FREECONTROL_PARTYNEXT", "Target next party member", "Role-PartyNext", "FreeControlPartyNext", "Next" },
+	{ "FREECONTROL_PARTYPREV", "Target previous party member", "Role-PartyPrev", "FreeControlPartyPrev", "Prev" },
+	{ "FREECONTROL_PARTYFIRST", "Target first party member", "Role-PartyFirst", "FreeControlPartyFirst", "First" },
+	{ "FREECONTROL_PARTYLAST", "Target last party member", "Role-PartyLast", "FreeControlPartyLast", "Last" },
+}
+
+-- Grouping up with whoever is targeted. The first two run what a player would otherwise keep a
+-- macro for; the others leave the party, say yes to the game's question about a group, and open
+-- the game's own menu for the target (the one a right click on its portrait opens). The fifth
+-- field is what Bindings.lua knows each by.
+Layout.GROUP_JOBS = {
+	{ "FREECONTROL_INVITE", "Invite target", "Role-Invite", "FreeControlGroupInvite", "Invite" },
+	{ "FREECONTROL_REQUESTINVITE", "Ask to join target's group", "Role-Request", "FreeControlGroupRequest", "Request" },
+	{ "FREECONTROL_LEAVEPARTY", "Leave party", "Role-Leave", "FreeControlGroupLeave", "Leave" },
+	{ "FREECONTROL_ACCEPTGROUP", "Accept group invite or request", "Role-Accept", "FreeControlGroupAccept", "Accept" },
+	{ "FREECONTROL_TARGETMENU", "Target's menu (inspect, mark, ...)", "Role-Menu", "FreeControlGroupMenu", "Menu" },
+}
+
+-- An item the group is rolling for: Need, Greed and Pass. The fifth field is the kind of roll
+-- as the game numbers it.
+Layout.LOOT_JOBS = {
+	{ "FREECONTROL_ROLLNEED", "Loot roll: Need", "Role-Need", "FreeControlLootNeed", 1 },
+	{ "FREECONTROL_ROLLGREED", "Loot roll: Greed", "Role-Greed", "FreeControlLootGreed", 2 },
+	{ "FREECONTROL_ROLLPASS", "Loot roll: Pass", "Role-Pass", "FreeControlLootPass", 0 },
+}
+
+-- With the triggers set to lock their set (the lockSets setting), the way back to the buttons
+-- that are there with no trigger. It does nothing while the triggers are held, as they are
+-- unless the player chose otherwise.
+Layout.RELEASE_JOB = { "FREECONTROL_NOTRIGGERSET", "Back to the no-trigger set", "Role-Release", "FreeControlSetRelease" }
+
+-- All of them, in the order the menus list them.
+Layout.OWN_JOBS = {}
+for _, jobs in ipairs({ Layout.PAGE_JOBS, Layout.PARTY_JOBS, Layout.GROUP_JOBS, Layout.LOOT_JOBS, { Layout.RELEASE_JOB } }) do
+	for _, job in ipairs(jobs) do
+		Layout.OWN_JOBS[#Layout.OWN_JOBS + 1] = job
+	end
+end
+
+local OWN_JOB_BY_NAME = {}
+for _, job in ipairs(Layout.OWN_JOBS) do
+	OWN_JOB_BY_NAME[job[1]] = job
+end
+
+-- The job by the name a role is saved under ("FREECONTROL_PARTYNEXT"), or nil for a game command.
+function Layout.GetOwnJob(name)
+	return OWN_JOB_BY_NAME[name]
+end
 
 ---------------------------------------------------------------------------
 -- Combinations
@@ -285,9 +356,46 @@ function Layout.IsCursorRole(role)
 	return role == Layout.CURSOR_ROLE
 end
 
+-- What a button does: "action" (a slot), "pass" (left to the player's own key binding) or
+-- "cmd:<NAME>" (a game command, or one of FreeControl's own jobs). The eight no-trigger buttons
+-- have theirs in db.roles; a button of a trigger set is a slot unless db.layerRoles says otherwise.
+function Layout.GetRole(set, index)
+	local db = ns.db
+	if set == Layout.SET_NONE then
+		return db.roles[index]
+	end
+	local roles = db.layerRoles[set]
+	return roles and roles[index] or "action"
+end
+
+function Layout.SetRole(set, index, role)
+	local db = ns.db
+	if set == Layout.SET_NONE then
+		db.roles[index] = role
+		return
+	end
+	local roles = db.layerRoles[set]
+	if role == "action" then
+		if roles then
+			roles[index] = nil
+			if next(roles) == nil then
+				db.layerRoles[set] = nil
+			end
+		end
+		return
+	end
+	if not roles then
+		roles = {}
+		db.layerRoles[set] = roles
+	end
+	roles[index] = role
+end
+
 local COMMAND_BY_NAME = {}
-for _, command in ipairs(Layout.COMMANDS) do
-	COMMAND_BY_NAME[command[1]] = command
+for _, commands in ipairs({ Layout.COMMANDS, Layout.MORE_JOBS, Layout.OWN_JOBS }) do
+	for _, command in ipairs(commands) do
+		COMMAND_BY_NAME[command[1]] = command
+	end
 end
 
 -- Splits a saved role into its kind ("action", "pass" or "cmd") and, for commands, the binding name.

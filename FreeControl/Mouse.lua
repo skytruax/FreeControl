@@ -280,10 +280,83 @@ end
 
 -- When FreeControl is switched off: the pointer is the game's own business again.
 function Mouse:Release()
+	self:StopWheel()
 	watcher:Hide()
 	wasOut = false
 	request = nil
 	ns.Buttons:SetMouseLit(false)
+end
+
+---------------------------------------------------------------------------
+-- The mouse wheel
+---------------------------------------------------------------------------
+-- Where the player asks for it (the wheelTriggers setting, off unless ticked), the two triggers
+-- are the wheel while the pointer is out: the left one turns it up, the right one down. The
+-- secure header binds them to two buttons for it (Bindings.lua). A map is zoomed with the wheel
+-- and so are the game's lists, and a controller has none. Contributed by apoguita.
+--
+-- An addon cannot turn the real wheel. What the wheel does is one of two things, and both can be
+-- done directly: over a window that listens to it (the map, a list, the chat), the window's own
+-- wheel handler is run, with the frame the pointer is on found the way the game finds it, going
+-- up from what is under the pointer to the first frame that has such a handler; over the world,
+-- the camera is zoomed, which is what the wheel is bound to out of the box.
+local REPEAT_DELAY, REPEAT_RATE = 0.35, 0.09
+
+-- The frame under the pointer that takes the wheel, or nil.
+local function WheelFrame()
+	local frame
+	if GetMouseFoci then
+		local foci = GetMouseFoci()
+		frame = type(foci) == "table" and foci[1] or nil
+	end
+	while frame and frame ~= WorldFrame do
+		if frame.IsForbidden and frame:IsForbidden() then
+			return nil
+		end
+		if frame.HasScript and frame:HasScript("OnMouseWheel") and frame:GetScript("OnMouseWheel") then
+			return frame
+		end
+		frame = frame.GetParent and frame:GetParent() or nil
+	end
+	return nil
+end
+
+-- One notch of the wheel: up for a direction above zero, down for one below.
+function Mouse:TurnWheel(direction)
+	local frame = WheelFrame()
+	if frame then
+		frame:GetScript("OnMouseWheel")(frame, direction)
+	elseif direction > 0 then
+		CameraZoomIn(1)
+	else
+		CameraZoomOut(1)
+	end
+end
+
+local wheel = CreateFrame("Frame")
+wheel:Hide()
+local turning, turnAt
+
+wheel:SetScript("OnUpdate", function()
+	-- The pointer was put away with the trigger still held: the trigger is a trigger again.
+	if not turning or not Mouse:IsOut() then
+		Mouse:StopWheel()
+	elseif GetTime() >= turnAt then
+		turnAt = GetTime() + REPEAT_RATE
+		ns.Try(Mouse.TurnWheel, Mouse, turning)
+	end
+end)
+
+-- A trigger pressed while the pointer is out: one notch now, and more while it is held.
+function Mouse:StartWheel(direction)
+	turning, turnAt = direction, GetTime() + REPEAT_DELAY
+	wheel:Show()
+	self:TurnWheel(direction)
+end
+
+function Mouse:StopWheel()
+	turning = nil
+	wheel:Hide()
 end
 
 local function YesNo(value)
@@ -306,6 +379,9 @@ function Mouse:Describe()
 	end
 	if not ns.db.gamePointer then
 		lines[#lines + 1] = "The game is told not to bring the pointer out by itself (GamePadCursorAutoEnable and GamePadCursorForTargeting are set to 0)."
+	end
+	if ns.db.wheelTriggers then
+		lines[#lines + 1] = "While the pointer is out the two triggers turn the mouse wheel."
 	end
 	lines[#lines + 1] = ("The game says: stick steers the pointer: %s. Controller steers the camera: %s. Using the controller: %s. Using the mouse: %s."):format(
 		YesNo(self:IsOut()), YesNo(Ask(IsGamePadFreelookEnabled)), YesNo(Ask(IsUsingGamepad)), YesNo(Ask(IsUsingMouse)))

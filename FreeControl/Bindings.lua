@@ -14,10 +14,12 @@ local Layout = ns.Layout
 local Bindings = {}
 ns.Bindings = Bindings
 
--- Restricted snippet, self = header. Works out the held set from the two trigger flags, points
--- the slot keys at that set, and resizes the sets so the held one stands out.
---   fc-kind-<set>-<i>    "click" (press that set's key button), "cmd" (run a game command) or nil
---   fc-target-<set>-<i>  the key button's name, or the command
+-- Restricted snippet, self = header. Works out the set that is up (from the two trigger flags
+-- while the triggers are held, from fc-locked-set where the player has them lock), points the
+-- slot keys at that set, and resizes the sets so that one stands out.
+--   fc-kind-<set>-<i>    "click" (press a button: that set's key button, or the button of one of
+--                        FreeControl's own jobs), "cmd" (run a game command) or nil
+--   fc-target-<set>-<i>  the button's name, or the command
 -- A slot with no kind is unbound, which hands the key back to the player's own key binding.
 --
 -- Mouse mode (Mouse.lua) rides on the same snippet. While fc-mouse is set, the two click buttons
@@ -26,10 +28,16 @@ ns.Bindings = Bindings
 --   fc-clickcmd-<side>   the command
 --   fc-clickslot-<side>  set when the button is also one of the eight slot keys, which the loop
 --                        above has just bound and which is therefore not to be cleared
+--
+-- With the player's leave (fc-wheel) the two triggers turn the mouse wheel while the pointer is
+-- out, and are triggers again when it is away:
+--   fc-trigger-<side>    the trigger's key
 local APPLY = [=[
 	local left, right = self:GetAttribute("fc-l"), self:GetAttribute("fc-r")
 	local set = 0
-	if left and right then
+	if self:GetAttribute("fc-lock-sets") then
+		set = self:GetAttribute("fc-locked-set") or 0
+	elseif left and right then
 		set = 3
 	elseif left then
 		set = 1
@@ -52,6 +60,14 @@ local APPLY = [=[
 		end
 
 		local mouse = self:GetAttribute("fc-mouse")
+		if self:GetAttribute("fc-wheel") then
+			for side = 1, 2 do
+				local key = self:GetAttribute("fc-trigger-" .. side)
+				if key then
+					self:SetBindingClick(true, key, (mouse and "FreeControlWheel" or "FreeControlTrigger") .. side, "LeftButton")
+				end
+			end
+		end
 		for side = 1, 2 do
 			local key = self:GetAttribute("fc-click-" .. side)
 			if key then
@@ -83,14 +99,101 @@ local APPLY = [=[
 
 -- Restricted snippet, self = one of the two trigger buttons. It is clicked on press and again on
 -- release, and records which of the two it is on the header.
+--
+-- That is all there is to it while a set is up for as long as its trigger is held, which is how
+-- the bar works unless the player chose otherwise. With the triggers set to lock (fc-lock-sets;
+-- contributed by apoguita) a press puts its set up and leaves it up, and a press of the same
+-- trigger again takes it down: LT for the left set, RT for the right, and the second of the two
+-- pressed while the first is still down for the set of both. For that last one the set to
+-- compare with is the one that was up before the first of the two was pressed, since the first
+-- press has already put a set of its own up.
 local TRIGGER_ONCLICK = [=[
 	local header = self:GetFrameRef("fc-header")
-	if down then
-		header:SetAttribute(self:GetAttribute("fc-flag"), 1)
+	local flag = self:GetAttribute("fc-flag")
+	if not header:GetAttribute("fc-lock-sets") then
+		if down then
+			header:SetAttribute(flag, 1)
+		else
+			header:SetAttribute(flag, nil)
+		end
+		header:RunAttribute("fc-apply")
+		return
+	end
+	if not down then
+		header:SetAttribute(flag, nil)
+		return
+	end
+	local before = header:GetAttribute("fc-locked-set")
+	header:SetAttribute(flag, 1)
+	local set = self:GetAttribute("fc-side")
+	if header:GetAttribute("fc-l") and header:GetAttribute("fc-r") then
+		set = 3
+		before = header:GetAttribute("fc-before-triggers")
 	else
-		header:SetAttribute(self:GetAttribute("fc-flag"), nil)
+		header:SetAttribute("fc-before-triggers", before)
+	end
+	if before == set then
+		header:SetAttribute("fc-locked-set", nil)
+	else
+		header:SetAttribute("fc-locked-set", set)
 	end
 	header:RunAttribute("fc-apply")
+]=]
+
+-- Restricted snippet, self = the button of the job "Back to the no-trigger set". With the
+-- triggers locking, it takes down whichever set is up; with the triggers held it has nothing to do.
+local RELEASE_ONCLICK = [=[
+	if not down then
+		return
+	end
+	local header = self:GetFrameRef("fc-header")
+	if header:GetAttribute("fc-enabled") and header:GetAttribute("fc-lock-sets") and header:GetAttribute("fc-locked-set") then
+		header:SetAttribute("fc-locked-set", nil)
+		header:SetAttribute("fc-before-triggers", nil)
+		header:RunAttribute("fc-apply")
+	end
+]=]
+
+-- Restricted snippet, run before the click of one of the four party buttons (contributed by
+-- apoguita); self = the button, control = the header. The button is a secure action button that
+-- targets its "unit", and this says which unit that is: the party member the press moves to. It
+-- is worked out on the press, which is also when the button acts. A place nobody is in is
+-- skipped; with no party at all the unit is cleared and the click targets nothing.
+--   fc-move    on the button: "Next", "Prev", "First" or "Last"
+--   fc-party   on the header: the member picked last (1 to 4), shared by the four buttons
+-- Next and previous go on from that member, not from the target: this code cannot ask who the
+-- target is.
+local PARTY_ONCLICK = [=[
+	if not down then
+		return
+	end
+	local move = self:GetAttribute("fc-move")
+	local at = control:GetAttribute("fc-party") or 0
+	if move == "Prev" and at < 1 then
+		at = 1
+	end
+	local found
+	for step = 1, 4 do
+		local index
+		if move == "First" then
+			index = step
+		elseif move == "Last" then
+			index = 5 - step
+		elseif move == "Next" then
+			index = (at + step - 1) % 4 + 1
+		else
+			index = (at - step - 1) % 4 + 1
+		end
+		if not found and UnitExists("party" .. index) then
+			found = index
+		end
+	end
+	if found then
+		control:SetAttribute("fc-party", found)
+		self:SetAttribute("unit", "party" .. found)
+	else
+		self:SetAttribute("unit", nil)
+	end
 ]=]
 
 -- Restricted snippet, self = the mouse button. Like a trigger it is clicked on press and again on
@@ -199,9 +302,150 @@ _G["BINDING_NAME_" .. Bindings.MOUSE_COMMAND] = "FreeControl: mouse pointer on /
 _G["BINDING_NAME_" .. Bindings.PAGE_COMMANDS.next] = "FreeControl: next page"
 _G["BINDING_NAME_" .. Bindings.PAGE_COMMANDS.prev] = "FreeControl: previous page"
 
+-- FreeControl's own jobs (Layout.OWN_JOBS) as key bindings of the player's own, for a bumper, a
+-- paddle or a combination: [the name a role is saved under] = the click on the job's button.
+-- The two page arrows are among them, under the names the Key Bindings screen lists them by.
+-- The rest are in no list of the game's: the Other buttons page offers them.
+Bindings.OWN_COMMANDS = {}
+local IS_OWN_COMMAND = { [Bindings.MOUSE_COMMAND] = true }
+for _, job in ipairs(Layout.OWN_JOBS) do
+	local command = ("CLICK %s:LeftButton"):format(job[4])
+	Bindings.OWN_COMMANDS[job[1]] = command
+	IS_OWN_COMMAND[command] = true
+	_G["BINDING_NAME_" .. command] = "FreeControl: " .. job[2]:lower()
+end
+
 -- True for a command that clicks one of FreeControl's own buttons.
 function Bindings:IsOwnCommand(command)
-	return command == self.PAGE_COMMANDS.next or command == self.PAGE_COMMANDS.prev or command == self.MOUSE_COMMAND
+	return IS_OWN_COMMAND[command] == true
+end
+
+-- Says yes to a question the game is asking about a group (contributed by apoguita). There are
+-- two, each a dialog of the game's with an Accept button: an invitation to a group
+-- (PARTY_INVITE), and, for the one who leads, somebody asking to join or a member suggesting
+-- someone (GROUP_INVITE_CONFIRMATION). The job presses that button the way a click would,
+-- through the game's own function for it, so whatever the dialog does on Accept is done. With
+-- neither on screen it does nothing, and no other dialog is ever answered by it.
+local GROUP_QUESTIONS = { "PARTY_INVITE", "GROUP_INVITE_CONFIRMATION" }
+
+function Bindings:AcceptGroup()
+	if not (StaticPopup_FindVisible and StaticPopup_OnClick) then
+		return false
+	end
+	for _, which in ipairs(GROUP_QUESTIONS) do
+		local dialog = StaticPopup_FindVisible(which)
+		if dialog then
+			StaticPopup_OnClick(dialog, 1)
+			return true
+		end
+	end
+	return false
+end
+
+-- Leaves the party, by the call the game's own menu makes for "Leave Party"
+-- (Blizzard_UnitPopupShared). Now and then the game asks first, in a dialog of its own.
+function Bindings:LeaveParty()
+	if not (C_PartyInfo and C_PartyInfo.LeaveParty) then
+		return false
+	end
+	C_PartyInfo.LeaveParty()
+	return true
+end
+
+-- Answers a roll for loot (contributed by apoguita): `kind` is 1 for Need, 2 for Greed, 0 for
+-- Pass, as the game numbers them. With several items being rolled for it answers them one at a
+-- press, in the order the game lists them, and says in chat which item each answer was for.
+--
+-- An item that binds when picked up is not rolled for at once: the game asks first, in a dialog
+-- (CONFIRM_LOOT_ROLL). That dialog is worked with a pointer, so the same job pressed again is
+-- its Accept; another of the three pressed instead takes the question back and gives that
+-- answer. Nothing is confirmed that the player did not press for twice.
+local ROLL_NAMES = { [0] = "Pass", [1] = "Need", [2] = "Greed" }
+local rolled = {}  -- [roll] = true for the rolls answered here that are still going
+local asked        -- the roll the game may be asking about: { id =, kind = }
+
+-- What the game calls the item, for the chat line. In a fight it may not say.
+local function RollItem(roll)
+	local link = GetLootRollItemLink and GetLootRollItemLink(roll)
+	if link and not ns.IsSealed(link) then
+		return link
+	end
+	return "the item"
+end
+
+-- The game's own windows for the rolls, by roll, for the ones on screen: nil when none is found
+-- (another interface's windows, or none up yet).
+local function RollWindows()
+	local found
+	for index = 1, NUM_GROUP_LOOT_FRAMES or 4 do
+		local frame = _G["GroupLootFrame" .. index]
+		local roll = frame and frame:IsShown() and frame.rollID
+		if roll and not ns.IsSealed(roll) then
+			found = found or {}
+			found[roll] = frame
+		end
+	end
+	return found
+end
+
+-- The roll the next press answers: the first still going that was not answered here. The game
+-- takes a roll's window away once it has been answered, by a click as well, so where its windows
+-- can be seen a roll without one is passed over. The rolls that have ended are forgotten.
+function Bindings:NextRoll()
+	local windows = RollWindows()
+	local going, roll = {}, nil
+	for _, id in ipairs(GetActiveLootRollIDs() or {}) do
+		going[id] = true
+		if not roll and not rolled[id] and (not windows or windows[id]) then
+			roll = id
+		end
+	end
+	for id in pairs(rolled) do
+		if not going[id] then
+			rolled[id] = nil
+		end
+	end
+	return roll
+end
+
+function Bindings:RollOnLoot(kind)
+	if not (GetActiveLootRollIDs and GetLootRollItemInfo and RollOnLoot) then
+		return false
+	end
+	local dialog = StaticPopup_FindVisible and StaticPopup_FindVisible("CONFIRM_LOOT_ROLL")
+	if dialog and asked then
+		if asked.kind == kind then
+			StaticPopup_OnClick(dialog, 1)
+			asked = nil
+		else
+			StaticPopup_Hide("CONFIRM_LOOT_ROLL")
+			asked.kind = kind
+			RollOnLoot(asked.id, kind)
+			ns.Print(("%s instead: %s"):format(ROLL_NAMES[kind], RollItem(asked.id)))
+		end
+		return true
+	end
+	local roll = self:NextRoll()
+	if not roll then
+		ns.Print("No item is being rolled for.")
+		return false
+	end
+	-- Need and Greed are not open to everyone for every item. What the game seals in a fight is
+	-- taken as allowed: it refuses the roll itself if it is not.
+	local _, _, _, _, _, canNeed, canGreed = GetLootRollItemInfo(roll)
+	local allowed = canGreed
+	if kind == 1 then
+		allowed = canNeed
+	end
+	if kind ~= 0 and not ns.IsSealed(allowed) and not allowed then
+		ns.Print(("You cannot roll %s on %s."):format(ROLL_NAMES[kind], RollItem(roll)))
+		return false
+	end
+	RollOnLoot(roll, kind)
+	rolled[roll] = true
+	asked = { id = roll, kind = kind }
+	ns.Print(("%s: %s"):format(ROLL_NAMES[kind], RollItem(roll)))
+	return true
 end
 
 -- Out of combat. Needs the set frames and the buttons to exist.
@@ -246,10 +490,12 @@ function Bindings:Create()
 		local trigger = CreateFrame("Button", "FreeControlTrigger" .. side, header, "SecureHandlerClickTemplate")
 		trigger:RegisterForClicks("AnyDown", "AnyUp")
 		trigger:SetAttribute("fc-flag", flag)
+		trigger:SetAttribute("fc-side", side)
 		trigger:SetFrameRef("fc-header", header)
 		trigger:SetAttribute("_onclick", TRIGGER_ONCLICK)
 		self.triggers[side] = trigger
 	end
+	self:CreateJobButtons(header)
 
 	-- What the mouse button on the bar (Y unless changed) is bound to. Ordinary code cannot rebind
 	-- anything in a fight; this can. It is registered for the press and the release exactly as
@@ -279,6 +525,115 @@ function Bindings:IsMouseButtonOn()
 	return self.header:GetAttribute("fc-mouse-on") ~= nil
 end
 
+-- The buttons of FreeControl's own jobs (Layout.OWN_JOBS; the page arrows are Bars.lua's). A
+-- key bound to one, by the secure header for a button on the bar or by the player for any other,
+-- clicks it on the press and again on the release, and each acts on the press.
+function Bindings:CreateJobButtons(header)
+	local release = CreateFrame("Button", Layout.RELEASE_JOB[4], header, "SecureHandlerClickTemplate")
+	release:RegisterForClicks("AnyDown", "AnyUp")
+	release:SetFrameRef("fc-header", header)
+	release:SetAttribute("_onclick", RELEASE_ONCLICK)
+
+	-- The four party buttons. Each targets the unit the snippet gives it just before the click.
+	for _, job in ipairs(Layout.PARTY_JOBS) do
+		local party = CreateFrame("Button", job[4], header, "SecureActionButtonTemplate")
+		party:RegisterForClicks("AnyDown", "AnyUp")
+		party:SetAttribute("useOnKeyDown", true)
+		party:SetAttribute("type", "target")
+		party:SetAttribute("fc-move", job[5])
+		header:WrapScript(party, "OnClick", PARTY_ONCLICK)
+	end
+
+	-- Grouping up. Inviting and asking to join are the game's own chat commands, which take the
+	-- target when they are given no name; a secure button runs them in a fight too, where
+	-- ordinary code may not be told who the target is. The menu is the game's own for the
+	-- target, opened where the pointer is, and since a menu is worked with a pointer it brings
+	-- the controller's out (with mouse mode on; a real mouse needs nothing). Leaving and saying
+	-- yes are ordinary buttons: neither is anything an addon needs leave for.
+	local macros = { Invite = "/invite", Request = "/requestinvite" }
+	for _, job in ipairs(Layout.GROUP_JOBS) do
+		local what = job[5]
+		local secure = macros[what] ~= nil or what == "Menu"
+		local button = CreateFrame("Button", job[4], header, secure and "SecureActionButtonTemplate" or nil)
+		button:RegisterForClicks("AnyDown", "AnyUp")
+		if macros[what] then
+			button:SetAttribute("useOnKeyDown", true)
+			button:SetAttribute("type", "macro")
+			button:SetAttribute("macrotext", macros[what])
+		elseif what == "Menu" then
+			button:SetAttribute("useOnKeyDown", true)
+			button:SetAttribute("type", "togglemenu")
+			button:SetAttribute("unit", "target")
+			button:SetScript("PostClick", function(_, _, down)
+				-- With nobody targeted there is no menu. (In a fight the answer may be sealed, which
+				-- cannot be compared with anything: sealed means there is someone.)
+				local target = UnitGUID("target")
+				local someone = ns.IsSealed(target) or target ~= nil
+				if down and someone and ns.Mouse:IsEnabled() and not ns.Mouse:IsOut() then
+					ns.Try(ns.Mouse.BringOut, ns.Mouse)
+				end
+			end)
+		else
+			local act = what == "Accept" and self.AcceptGroup or self.LeaveParty
+			button:SetScript("OnClick", function(_, _, down)
+				if down then
+					ns.Try(act, self)
+				end
+			end)
+		end
+	end
+
+	-- Need, Greed and Pass: ordinary buttons, each answering a roll for loot on its press.
+	for _, job in ipairs(Layout.LOOT_JOBS) do
+		local button = CreateFrame("Button", job[4], header)
+		button:RegisterForClicks("AnyDown", "AnyUp")
+		button:SetScript("OnClick", function(_, _, down)
+			if down then
+				ns.Try(self.RollOnLoot, self, job[5])
+			end
+		end)
+	end
+
+	-- The mouse wheel, up (1) and down (2): what the triggers click while the pointer is out,
+	-- where the player asked for that. The press turns the wheel one notch and, held, goes on
+	-- turning it (Mouse.lua).
+	for side = 1, 2 do
+		local wheel = CreateFrame("Button", "FreeControlWheel" .. side, header)
+		wheel:RegisterForClicks("AnyDown", "AnyUp")
+		wheel:SetScript("OnClick", function(_, _, down)
+			if down then
+				ns.Try(ns.Mouse.StartWheel, ns.Mouse, side == 1 and 1 or -1)
+			else
+				ns.Mouse:StopWheel()
+			end
+		end)
+	end
+end
+
+-- What the button `index` of a set is bound to: "click" and a button's name (the set's key
+-- button for a slot, the job's own button for one of FreeControl's jobs), "cmd" and a game
+-- command, or nothing for a button that is left to the player's own key bindings.
+function Bindings:GetRoleBinding(set, index)
+	local kind, command = Layout.ParseRole(Layout.GetRole(set, index))
+	if kind == "action" then
+		return "click", ns.Buttons.proxy[set][index]:GetName()
+	elseif kind ~= "cmd" then
+		return nil
+	elseif command == Layout.CURSOR_COMMAND then
+		-- Not a game command. Without a pointer in this client the button is left alone.
+		-- (With mouse mode switched off no button has this role: ns.SetMouseMode.)
+		if ns.Mouse:IsAvailable() then
+			return "click", self.mouse:GetName()
+		end
+		return nil
+	end
+	local job = Layout.GetOwnJob(command)
+	if job then
+		return "click", job[4]
+	end
+	return "cmd", command
+end
+
 -- Out of combat. Hands the header the current settings and binds everything.
 function Bindings:Apply()
 	local db = ns.db
@@ -288,21 +643,7 @@ function Bindings:Apply()
 	for index = 1, 8 do
 		header:SetAttribute("fc-key-" .. index, db.keys[index])
 		for _, set in ipairs(Layout.SETS) do
-			local kind, target
-			if ns.Buttons:IsActionSlot(set, index) then
-				kind, target = "click", ns.Buttons.proxy[set][index]:GetName()
-			else
-				local roleKind, command = Layout.ParseRole(db.roles[index])
-				if Layout.IsCursorRole(db.roles[index]) then
-					-- Not a game command. Without a pointer in this client the button is left alone.
-					-- (With mouse mode switched off no button has this role: ns.SetMouseMode.)
-					if ns.Mouse:IsAvailable() then
-						kind, target = "click", self.mouse:GetName()
-					end
-				elseif roleKind == "cmd" then
-					kind, target = "cmd", command
-				end
-			end
+			local kind, target = self:GetRoleBinding(set, index)
 			header:SetAttribute(("fc-kind-%d-%d"):format(set, index), kind)
 			header:SetAttribute(("fc-target-%d-%d"):format(set, index), target)
 		end
@@ -320,6 +661,17 @@ function Bindings:Apply()
 	end
 	header:SetAttribute("fc-mouse", ns.Mouse:IsOut() and 1 or nil)
 	TellMouseMode(header)
+	header:SetAttribute("fc-wheel", (db.wheelTriggers and ns.Mouse:IsAvailable()) or nil)
+	for side = 1, 2 do
+		header:SetAttribute("fc-trigger-" .. side, db.modKeys[side])
+	end
+	-- Whether the triggers lock their set. A set that was locked does not outlive the setting.
+	local lock = db.lockSets or nil
+	if header:GetAttribute("fc-lock-sets") ~= lock then
+		header:SetAttribute("fc-locked-set", nil)
+		header:SetAttribute("fc-before-triggers", nil)
+	end
+	header:SetAttribute("fc-lock-sets", lock)
 
 	header:SetAttribute("fc-scale-active", db.activeScale)
 	header:SetAttribute("fc-alpha-inactive", db.inactiveAlpha)
@@ -341,6 +693,8 @@ function Bindings:Clear()
 	header:SetAttribute("fc-enabled", nil)
 	header:SetAttribute("fc-l", nil)
 	header:SetAttribute("fc-r", nil)
+	header:SetAttribute("fc-locked-set", nil)
+	header:SetAttribute("fc-before-triggers", nil)
 	ClearOverrideBindings(header)
 end
 

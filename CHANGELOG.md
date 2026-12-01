@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.9.0
+
+Most of this version was contributed by apoguita, whose pull requests it draws on. All of it is off, or unused, until you switch it on or pick it: a setup from 1.8.0 plays exactly as it did.
+
+- New jobs for buttons, from apoguita. They are in the job menus of the bar's buttons, the Other buttons page and the Combinations page, and they work in a fight:
+  - Target next, previous, first and last party member: step through the party without a button for each member, skipping the places nobody is in.
+  - Invite target, Ask to join target's group, Leave party, and Accept group invite or request.
+  - Target's menu: the game's own menu for your target (inspect, mark, trade and so on). With mouse mode on it brings the pointer out to pick from it.
+  - Loot roll: Need, Greed and Pass. With several items being rolled for, a press answers one and chat says which. An item that binds when picked up is confirmed by pressing the same roll again.
+- New: a job on any button. Until now only the eight no-trigger buttons could be something other than an action slot. The 24 buttons of the trigger sets can now have a job too. On the settings page, "Buttons with" picks the set (No trigger, LT, RT or LT + RT) and the eight rows under it are that set's buttons. A button with a job wears the job's picture on the bar, and a click on it there changes it back.
+- Every job has a picture of its own on the bar, drawn by apoguita in the bar's style. Before, a button could only be given the dozen jobs that had one.
+- Next page and Previous page can go on a button of the bar as well as on a bumper or a paddle.
+- New, off unless you tick it: "Triggers lock their set" (`/fc triggers lock`), from apoguita. A press of a trigger puts its set up and leaves it up, and a press of the same trigger takes it down again; the second of the two pressed while the first is still down is the set of both. The new job "Back to the no-trigger set" takes any of them down. Unticked, a set is up while its trigger is held, as it always was.
+- New, off unless you tick it: "Triggers turn the mouse wheel" on the Mouse mode page (`/fc wheel on`), from apoguita. While the mouse pointer is out, LT turns the wheel up and RT down, one notch a press and on while held: a list scrolls, the map zooms, and over the world the camera zooms. With the pointer away the triggers are triggers.
+- On the settings page, "Reset position" now sits beside "Lock position".
+- `/fc status` says whether the triggers lock and which buttons of the trigger sets have a job.
+
 ## v1.8.0
 
 - New: button combinations. Two or three buttons pressed together can have a job of their own: LB + D-pad Up to target a party member, or LB + RB + D-pad Right to turn the page. They are made on the new Combinations page (under FreeControl in the settings, or `/fc combos`): click "Press one...", hold the first button and press the second, and give the combination a job from the menu. A combination can end in any button, FreeControl's D-pad and face buttons included. The button on its own goes on doing what it did.

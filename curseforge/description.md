@@ -42,6 +42,8 @@ The bumpers, stick clicks, Start, Back and paddles are ordinary buttons, and the
 
 Buttons pressed together count too. On the *Combinations* page, hold LB and press another button, and the pair has a job of its own: LB + D-pad Up for a party member, or LB + RB + D-pad Right for the next page. You choose which buttons are the ones to hold.
 
+Any button of the bar can have a job instead of a slot as well, and there are jobs for playing in a group: step through the party, invite your target, accept an invitation, roll Need, Greed or Pass. Thanks to apoguita for those.
+
 ![A sketch of the normal interface with the FreeControl bar as the one thing added](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/05-normal-mode.jpg?v=1.6.0)
 
 ### Made for combat
@@ -129,7 +131,7 @@ It binds the D-pad, the face buttons and the triggers with override bindings. Th
 - A button you hold for combinations has no job of its own, and the buttons FreeControl uses itself (D-pad, face buttons, triggers, the two click buttons) cannot be the ones held. They can be the button a combination ends in.
 - Targeting is the game's own. *Gamepad UI enemy targeting* in the settings narrows the enemy the game picks for you to those in front of you, as that mode does; making it your target when you attack is something the game keeps for its own interface.
 - There is no vehicle or possess bar yet. Use the game's own bar for those.
-- Triggers are hold-to-select. There is no tap-to-toggle yet.
+- Out of the box a set is up while you hold its trigger. *Triggers lock their set* in the settings makes a press put it up until the next press.
 
 ## Requirements
 

@@ -16,6 +16,7 @@ ns.ART = "Interface\\AddOns\\" .. ADDON .. "\\Art\\"
 --        4            8           5-8 = face left/top/right/bottom
 local DEFAULTS = {
 	enabled = true,
+	lockSets = false,      -- a trigger pressed once keeps its set up until it is pressed again; off, a set is up while its trigger is held
 	locked = true,
 	scale = 1,
 	point = { 0, 270 },    -- centre of the bar, measured from the bottom-centre of the screen
@@ -43,11 +44,15 @@ local DEFAULTS = {
 	--   "cmd:<NAME>"  run a game command (the names used by the Key Bindings screen)
 	-- The top face button (Y) is the mouse button; its role is Layout.CURSOR_ROLE, see Mouse.lua.
 	roles = { "action", "action", "action", "action", "cmd:INTERACTTARGET", "cmd:FREECONTROL_TOGGLECURSOR", "cmd:TOGGLEGAMEMENU", "cmd:JUMP" },
+	-- The same for a button of a trigger set: [set 1-3][button 1-8]. One that is not in here is an
+	-- action slot, which is what all 24 are until the player gives one a job.
+	layerRoles = {},
 	-- The two buttons that are the mouse buttons while the controller's mouse cursor is out: a
 	-- button name, or "game" to leave that one to the game's own setting.
 	mouseMode = true,      -- a button on the bar brings the mouse pointer out; off, that button is an action slot
 	mouseIndex = 6,        -- the no-trigger button that was the mouse button when mouse mode was switched off
 	gamePointer = true,    -- the game may bring its own mouse pointer out (a window opens, a spell is aimed); off, it is told not to
+	wheelTriggers = false, -- while the pointer is out the two triggers turn the mouse wheel, up and down (Mouse.lua)
 	clickLeft = "PADLSTICK",
 	clickRight = "PADRSTICK",
 	cursorSpeed = 1,       -- how fast the stick moves the mouse cursor, as a multiple of the player's own setting
@@ -115,6 +120,19 @@ local function Sanitize(db)
 			db.roles[i] = DEFAULTS.roles[i]
 		end
 	end
+	for set, roles in pairs(db.layerRoles) do
+		if not IsOneOf(set, 1, 2, 3) or type(roles) ~= "table" then
+			db.layerRoles[set] = nil
+		else
+			for index, role in pairs(roles) do
+				-- The mouse button is one of the no-trigger buttons, and a slot is what a button is
+				-- when nothing is written down for it.
+				if not IsOneOf(index, 1, 2, 3, 4, 5, 6, 7, 8) or not IsRole(role) or role == "action" or ns.Layout.IsCursorRole(role) then
+					roles[index] = nil
+				end
+			end
+		end
+	end
 	for i = 1, 2 do
 		if type(db.modKeys[i]) ~= "string" or db.modKeys[i] == "" then db.modKeys[i] = DEFAULTS.modKeys[i] end
 	end
@@ -151,7 +169,7 @@ local function Sanitize(db)
 	end
 	if type(db.mouseStep) ~= "number" then Reset("mouseStep") end
 	if db.mouseNews ~= nil and not IsRole(db.mouseNews) then db.mouseNews = nil end
-	for _, key in ipairs({ "pages", "showPager", "mouseMode", "gamePointer", "frontTargeting" }) do
+	for _, key in ipairs({ "pages", "showPager", "mouseMode", "gamePointer", "frontTargeting", "lockSets", "wheelTriggers" }) do
 		if type(db[key]) ~= "boolean" then Reset(key) end
 	end
 	for modifier, button in pairs(db.standIns) do
