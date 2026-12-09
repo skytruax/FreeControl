@@ -39,7 +39,7 @@ local M = {
 	gamepadUI = false,
 	-- Defaults of a fresh Forever client (wowless's data for build 1.60.1.70888).
 	cvars = {
-		GamePadEnable = "1", SoftTargetInteract = "1", SoftTargetInteractArc = "0",
+		GamePadEnable = "1", SoftTargetInteract = "1", SoftTargetInteractArc = "0", interactKeyWarningTutorial = "0",
 		SoftTargetInteractRange = "10.000000", SoftTargetIconGameObject = "0",
 		ActionButtonUseKeyDown = "1", countdownForCooldowns = "0", GamepadStanceBarOverride = "3",
 		GamePadCursorLeftClick = "PADRTRIGGER", GamePadCursorRightClick = "PADRSHOULDER",
@@ -76,6 +76,8 @@ local M = {
 	hasGamepadUI = true,
 	cursorControl = false, -- a stick has been told to steer the mouse pointer
 	freeLook = false,      -- the controller is steering the camera, which hides the pointer
+	padUsed = false,       -- a controller button has been pressed since login
+	gameMenu = false,      -- the game menu (the one the Esc key opens) is up
 	refuseCursor = 0,      -- how many more requests for the stick pointer the client ignores
 	pointerCalls = {},     -- what the addon asked of the pointer and the camera, in order
 	cursorOver = "interface", -- what the pointer is over while it is out: "interface" or "world"
@@ -737,6 +739,51 @@ function M.PointerVisible() return M.cursorControl and not M.freeLook end
 function M.GameShowsPointer() M.freeLook = false; M.cursorControl = true end
 function M.GameHidesPointer() M.cursorControl = false end
 
+-- Whether the game's own interface code may move the stick pointer by itself: it asks this before
+-- every such move. The console variable is the switch for it. What else the client goes by is
+-- not documented; a player's report is that the Esc key opened the game menu until the stick
+-- pointer had been used once, and never after. Here it says yes from the first press of a
+-- controller button on, for good, which is the harder case for an addon that leaves it on.
+function CanAutoSetGamePadCursorControl(enable)
+	if M.cvars.GamePadCursorAutoEnable ~= "1" or not M.padUsed then return false end
+	return M.cursorControl ~= (enable and true or false)
+end
+
+-- A window opens: the first thing ShowUIPanel does (Blizzard_UIParentPanelManager).
+function M.WindowOpens()
+	if CanAutoSetGamePadCursorControl(true) then M.GameShowsPointer() end
+end
+
+-- What the Esc key and the Game menu command do: ToggleGameMenu (Blizzard_GameMenuEsc) runs the
+-- handlers the game registered for it, in their order, and opens the menu only if none of them
+-- took the press. These are the ones in Blizzard_Game/Shared/Game.lua, Blizzard_Game/Mainline/
+-- Game.lua and Blizzard_GameMenu/Shared/GameMenuFrame.lua, as far as this mock has the pieces
+-- (it has no dialogs, no spell being cast and no other windows to close).
+function M.ToggleGameMenu()
+	local modifier = next(M.mods) ~= nil -- IsModifierKeyDown()
+	-- "Transitions ESC from world-style interaction into cursor/UI interaction."
+	if CanAutoSetGamePadCursorControl(true) and not modifier then
+		if M.target then M.target = nil else M.GameShowsPointer() end
+		return
+	end
+	if M.gameMenu then
+		M.gameMenu = false
+		if CanAutoSetGamePadCursorControl(false) then M.GameHidesPointer() end -- the menu's OnHide
+		return
+	end
+	-- "Final fallback that returns ESC handling to world-style interaction."
+	if CanAutoSetGamePadCursorControl(false) and not modifier then
+		M.GameHidesPointer()
+		return
+	end
+	if M.target then
+		M.target = nil
+		return
+	end
+	M.gameMenu = true
+	if CanAutoSetGamePadCursorControl(true) then M.GameShowsPointer() end -- the menu's OnShow
+end
+
 -- What a key by that exact name does: an override binding if there is one, else the player's own.
 local function exactBinding(key)
 	local binding = M.bindings[key]
@@ -766,6 +813,7 @@ function M.KeyDown(key)
 	-- suggests it is not). Here the frame is told, which is the harder case for a page that waits
 	-- for a combination: it has to know a held button when it sees one.
 	local standIn = isModifierStandIn(key)
+	if key:find("^PAD") then M.padUsed = true end
 	if standIn then
 		if not M.cursorControl then M.freeLook = true end
 		M.mods[standIn] = key
@@ -815,6 +863,7 @@ function M.KeyDown(key)
 			M.secure = M.secure - 1
 			if not ok then error(err, 0) end
 		end
+		if binding.target == "TOGGLEGAMEMENU" then M.ToggleGameMenu() end
 	end
 end
 

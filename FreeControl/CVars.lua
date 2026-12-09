@@ -179,12 +179,37 @@ local MANAGED = {
 	-- is cast on the ground. A player with a real mouse beside the controller can switch that off
 	-- (the Mouse mode page); with FreeControl's own mouse button off as well, nothing takes the
 	-- pointer from the mouse.
-	{ "GamePadCursorAutoEnable", function(db) return not db.gamePointer and "0" or nil end },
+	--
+	-- The first of the two variables is one rule for two things in the game's own code. Where a
+	-- window may bring the pointer out, the Esc key brings it out as well and puts it away on
+	-- the next press, and no longer opens the game menu (the handlers in Blizzard_Game/Shared/
+	-- Game.lua, which ask CanAutoSetGamePadCursorControl before anything else). That is the
+	-- game's way to the pointer for a controller with no button for it. With mouse mode on there
+	-- is such a button, and a player who had pressed it once found that Esc would not open the
+	-- game menu again until the interface was reloaded. So while mouse mode is on the rule is
+	-- switched off, unless the player asks for it back (the windowPointer setting): Esc and the
+	-- Game menu job open the menu, and apart from aiming a spell the pointer is the mouse
+	-- button's alone. With mouse mode off the game's rule is left as the game has it.
+	{ "GamePadCursorAutoEnable", function(db)
+		if not db.gamePointer or (ns.Mouse:IsEnabled() and not db.windowPointer) then
+			return "0"
+		end
+		return nil
+	end },
 	{ "GamePadCursorForTargeting", function(db) return not db.gamePointer and "0" or nil end },
 	{ "GamePadCursorSpeedStart", PointerSpeed("GamePadCursorSpeedStart") },
 	{ "GamePadCursorSpeedAccel", PointerSpeed("GamePadCursorSpeedAccel") },
 	{ "GamePadCursorSpeedMax", PointerSpeed("GamePadCursorSpeedMax") },
 	{ "SoftTargetInteract", function(db) return db.softInteract and SOFT_TARGET_ANY or nil end },
+	-- With the Interact key on and no key on "Interact With Target" in the game's own Key Bindings
+	-- screen, the game puts a tip on the screen at login: "Assign an Interact Key binding under
+	-- Control options" (Blizzard_Tutorials_Frame_Tutorials.lua). FreeControl gives Interact to a
+	-- controller button in its own way, which that tip does not count as a binding, so with the
+	-- line above it would come up for everyone who has not closed it. This variable is the game's
+	-- own note that the tip has been read, the one its close button sets. It is set before the
+	-- buttons are bound (ns.Refresh), so a tip that is already up is taken down by the game
+	-- itself when it hears of the bindings.
+	{ "interactKeyWarningTutorial", function(db) return db.softInteract and "1" or nil end },
 	-- The reach the Gamepad UI uses (Blizzard_Gamepad/Core.lua): in front of you, out to 20 yards,
 	-- and with the interact icon on objects as well as creatures.
 	{ "SoftTargetInteractArc", function(db) return db.softInteract and db.interactReach and "1" or nil end },

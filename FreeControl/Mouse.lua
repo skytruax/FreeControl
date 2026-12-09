@@ -34,6 +34,11 @@ local Layout = ns.Layout
 -- rest follows. Both ways of bringing it out can be switched off: the first with the mouse mode
 -- setting, the second by telling the game not to (the gamePointer setting, CVars.lua), which
 -- together leave the pointer to a real mouse.
+--
+-- The game's rule for windows takes the Esc key with it: where a window may bring the pointer
+-- out, Esc brings it out and puts it away and does not open the game menu. With mouse mode on
+-- that rule is therefore off unless the player asks for it (the windowPointer setting, also in
+-- CVars.lua), and a window that opens leaves the pointer to the mouse button.
 local Mouse = {}
 ns.Mouse = Mouse
 
@@ -366,6 +371,23 @@ local function YesNo(value)
 	return value and "yes" or "no"
 end
 
+-- What the Esc key, and the Game menu job with it, would do at this moment with no window open,
+-- in words. The game's handlers for the key ask this same function first: where it says the
+-- pointer may be brought out, they bring it out, and at the end of the line, where it says the
+-- pointer may be put away, they put it away; only a press that neither takes opens the game menu
+-- (Blizzard_Game/Shared/Game.lua). It is here so that a report of "Esc does not open the menu"
+-- comes with the game's own answer.
+function Mouse:DescribeEsc()
+	if CanAutoSetGamePadCursorControl == nil then
+		return "this client does not say"
+	elseif CanAutoSetGamePadCursorControl(true) then
+		return "bring the pointer out, and not open the game menu"
+	elseif CanAutoSetGamePadCursorControl(false) then
+		return "put the pointer away, and not open the game menu"
+	end
+	return "open the game menu"
+end
+
 -- For /fc status: what the game says about its pointer right now, and what happened to the
 -- requests made since login.
 function Mouse:Describe()
@@ -379,7 +401,12 @@ function Mouse:Describe()
 	end
 	if not ns.db.gamePointer then
 		lines[#lines + 1] = "The game is told not to bring the pointer out by itself (GamePadCursorAutoEnable and GamePadCursorForTargeting are set to 0)."
+	elseif self:IsEnabled() and not ns.db.windowPointer then
+		lines[#lines + 1] = "With mouse mode on, the game is told not to bring the pointer out when a window opens or Esc is pressed (GamePadCursorAutoEnable is set to 0), so that Esc opens the game menu."
+	elseif self:IsEnabled() then
+		lines[#lines + 1] = "The game's own rule for windows and the Esc key is asked for: where it applies, a window that opens brings the pointer out, and so does Esc, which does not open the game menu then."
 	end
+	lines[#lines + 1] = ("With no window open, the game says the Esc key would now: %s."):format(Mouse:DescribeEsc())
 	if ns.db.wheelTriggers then
 		lines[#lines + 1] = "While the pointer is out the two triggers turn the mouse wheel."
 	end

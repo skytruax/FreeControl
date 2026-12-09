@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.9.1
+
+Two fixes. One of them changes something you may notice: with Mouse mode on, a window that opens no longer brings the mouse pointer out by itself (the first entry says why, and how to have it back).
+
+- Fixed: once the mouse button (Y) had been used, the Esc key brought the mouse pointer out or put it away and no longer opened the game menu, until the interface was reloaded. The Game menu job on the bar (B) did the same. Reported by a player on CurseForge. It is a rule of the game's own: where the game may bring its stick pointer out when a window opens, its Esc key brings the pointer out as well, and puts it away on the next press, in place of opening the menu. One setting of the game's decides both (`GamePadCursorAutoEnable`). With Mouse mode on you have a button for the pointer, so FreeControl now switches that setting off, and puts your own value back when Mouse mode or FreeControl is switched off, like every console variable it changes. Esc and B open the game menu, with the pointer out or away.
+  - What goes with it: while Mouse mode is on, a window that opens no longer brings the pointer out by itself. Press Y. The game still brings it out to aim a spell at the ground.
+  - To have the game's rule back, Esc included, tick *Windows and the Esc key bring the pointer out* on the Mouse mode page (`/fc windowpointer on`). It is unticked unless you tick it.
+  - With Mouse mode off nothing has changed: the game's rule is left as the game has it.
+  - `/fc status` now says what the game would have the Esc key do at that moment: open the game menu, bring the pointer out, or put it away.
+- Fixed: the game's tip "Assign an Interact Key binding under Control options" no longer comes up at login. The game shows it when its Interact key is switched on and no key is on "Interact With Target" in its own Key Bindings screen. FreeControl switches the Interact key on ("Interact finds things by itself") and gives Interact to a controller button in its own way, which the tip does not count, so it came up for anyone who had not closed it. While that setting is on, FreeControl now marks the tip as read, the same thing its close button does, and puts your own value back when the setting or FreeControl is switched off, like every console variable it changes.
+
 ## v1.9.0
 
 Most of this version was contributed by apoguita, whose pull requests it draws on. All of it is off, or unused, until you switch it on or pick it: a setup from 1.8.0 plays exactly as it did.

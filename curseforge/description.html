@@ -57,10 +57,11 @@
 <li>Click the <strong>right stick</strong> to right-click: use, sell, loot, talk.</li>
 <li>Press Y again and the pointer is gone. Jumping puts it away too.</li>
 </ol>
+<p>B and the Esc key open the game menu as they always do, with the pointer out or away.</p>
 <p>The triggers keep choosing your sets the whole time. The two click buttons and the pointer's speed are yours to change on the <em>Mouse mode</em> page of the settings (<code>/fc</code>).</p>
 <p>There is nothing to set up: FreeControl binds Y itself, the same way it binds Interact. To have Y do something else, click it on the bar; any other no-trigger button can be the mouse button instead (choose <em>Mouse pointer on / off</em>), and so can a bumper or a paddle, from the <em>Other buttons</em> page.</p>
 <p>Rather have one more spell? Untick <em>Mouse mode</em> in the settings and Y is an ordinary action slot instead, with an action of its own on each page. The game still brings out its own pointer when a window needs one, and your two click buttons still click.</p>
-<p>Playing with a real mouse in your other hand? The game brings its stick pointer out by itself whenever a window opens, which gets in the mouse's way. Untick <em>The game may bring the pointer out</em> on the <em>Mouse mode</em> page as well, and nothing on the controller takes the pointer.</p>
+<p>Playing with a real mouse in your other hand? With <em>Mouse mode</em> unticked the game brings its stick pointer out by itself whenever a window opens, and to aim a spell at the ground either way, which gets in the mouse's way. Untick <em>The game may bring the pointer out</em> on the <em>Mouse mode</em> page as well, and nothing on the controller takes the pointer.</p>
 <h2>FreeControl, Gamepad UI mode or ConsolePort?</h2>
 <ul>
 <li><strong>Gamepad UI mode</strong>, built into Forever, is the game's whole controller interface: hotbar, menus, targeting and layout together. FreeControl is only the hotbar. It shows the same action slots and stands down whenever that mode is on, so you can go back and forth without setting anything up twice.</li>
@@ -70,11 +71,12 @@
 <p>While it is active, FreeControl sets a few console variables, and puts your own values back at logout or when you switch it off:</p>
 <ul>
 <li>controller input is turned on, if it was off (this is not Gamepad UI mode);</li>
-<li>the Interact key behaviour is turned on, with the reach Gamepad UI mode uses;</li>
+<li>the Interact key behavior is turned on, with the reach Gamepad UI mode uses, and the game's tip about binding an Interact key, which would then come up at every login, is marked as read;</li>
 <li>the left trigger stops standing in for Shift, which is the game's default and would keep it from registering as held; the left bumper stops standing in for Ctrl once you give it a job; and a button you chose to hold for combinations stands in for the key you chose;</li>
 <li>the game's two mouse-click buttons for its stick pointer are set to the stick clicks (the game starts with RT and RB, and RT is a hotbar trigger);</li>
 <li>the game's option that pins that pointer to the middle of the screen is switched off, if something had switched it on;</li>
-<li>only if you ask for it: the game stops bringing its pointer out by itself, and picks only enemies in front of you, as Gamepad UI mode does.</li>
+<li>while Mouse mode is on, the game is told not to bring that pointer out when a window opens: the same setting has its Esc key bring the pointer out in place of opening the game menu, and you have Y for the pointer (a tick box gives you the game's way back);</li>
+<li>only if you ask for it: the game stops bringing its pointer out by itself altogether, and picks only enemies in front of you, as Gamepad UI mode does.</li>
 </ul>
 <p>It binds the D-pad, the face buttons and the triggers with override bindings. Those sit on top of your saved key bindings without changing them. A job you pick on the <em>Other buttons</em> page is a key binding of your own, like one made in the Key Bindings screen.</p>
 <h2>Good to know</h2>

@@ -52,6 +52,7 @@ local DEFAULTS = {
 	mouseMode = true,      -- a button on the bar brings the mouse pointer out; off, that button is an action slot
 	mouseIndex = 6,        -- the no-trigger button that was the mouse button when mouse mode was switched off
 	gamePointer = true,    -- the game may bring its own mouse pointer out (a window opens, a spell is aimed); off, it is told not to
+	windowPointer = false, -- with mouse mode on: a window that opens, and the Esc key, bring the pointer out (the game's own rule); off, Esc opens the game menu
 	wheelTriggers = false, -- while the pointer is out the two triggers turn the mouse wheel, up and down (Mouse.lua)
 	clickLeft = "PADLSTICK",
 	clickRight = "PADRSTICK",
@@ -169,7 +170,7 @@ local function Sanitize(db)
 	end
 	if type(db.mouseStep) ~= "number" then Reset("mouseStep") end
 	if db.mouseNews ~= nil and not IsRole(db.mouseNews) then db.mouseNews = nil end
-	for _, key in ipairs({ "pages", "showPager", "mouseMode", "gamePointer", "frontTargeting", "lockSets", "wheelTriggers" }) do
+	for _, key in ipairs({ "pages", "showPager", "mouseMode", "gamePointer", "windowPointer", "frontTargeting", "lockSets", "wheelTriggers" }) do
 		if type(db[key]) ~= "boolean" then Reset(key) end
 	end
 	for modifier, button in pairs(db.standIns) do

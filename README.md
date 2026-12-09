@@ -151,13 +151,22 @@ because Blizzard's bar would be bound to the same buttons.
   button is an ordinary action slot instead: drop a spell, an item or a macro on it, a different
   one on each page if you like. No button of FreeControl's brings the pointer out then. The game
   still brings its own out when a window needs one, and your two click buttons still click.
+- **Esc and the game menu:** the game has one rule for two things. Where a window that opens may
+  bring its stick pointer out, the Esc key brings the pointer out as well, puts it away on the
+  next press, and no longer opens the game menu; the *Game menu* job on B does the same. That is
+  the game's way to the pointer for a controller with no button for it. With mouse mode on, Y is
+  that button, so FreeControl switches the rule off: Esc and B open the game menu, with the
+  pointer out or away, and a window that opens leaves the pointer to you. To have the game's rule
+  back, tick *Windows and the Esc key bring the pointer out* on the *Mouse mode* page
+  (`/fc windowpointer on`). With mouse mode off the rule is left as the game has it.
 - **The mouse wheel, if you like:** tick *Triggers turn the mouse wheel* on the *Mouse mode* page
   (`/fc wheel on`) and, while the pointer is out, LT turns the wheel up and RT down: lists
   scroll, the map zooms, and over the world the camera zooms. With the pointer away the
   triggers are triggers.
-- **Playing with a real mouse as well:** the game brings its stick pointer out by itself, when a
-  window opens and to aim a spell at the ground, which gets in the way of a mouse in your other
-  hand. Untick *The game may bring the pointer out* on the *Mouse mode* page
+- **Playing with a real mouse as well:** the game brings its stick pointer out by itself, to aim
+  a spell at the ground and (with mouse mode off, or the box above ticked) when a window opens,
+  which gets in the way of a mouse in your other hand. Untick *The game may bring the pointer
+  out* on the *Mouse mode* page
   (`/fc gamepointer off`), and *Mouse mode* with it, and nothing on the controller takes the
   pointer.
 - **Procs:** a button glows gold while its spell has procced. FreeControl follows the game's own
@@ -260,6 +269,7 @@ because Blizzard's bar would be bound to the same buttons.
 | `/fc mouse` | Bring the mouse pointer out or put it away, like the Y button. |
 | `/fc mouse off` | Switch mouse mode off: its button becomes an action slot (`on` to switch it back on). |
 | `/fc gamepointer off` | Stop the game bringing its mouse pointer out by itself, for playing with a real mouse (`on` to allow it again). |
+| `/fc windowpointer on` | With mouse mode on: have a window that opens, and the Esc key, bring the mouse pointer out, which is the game's own rule; Esc then no longer opens the game menu (`off`, as it starts: Esc opens the menu). |
 | `/fc front on` | Have the game pick only enemies in front of you, as Gamepad UI mode does (`off` for the game's own setting). |
 | `/fc click left PADLSHOULDER` | Use another button as the left (`left`) or right (`right`) mouse click while the pointer is out. `game` leaves that click to the game's own setting. |
 | `/fc pointer 150` | How fast the stick moves the mouse pointer, in percent (50 to 300). |
@@ -276,7 +286,8 @@ has pages and shows its page selector, what changes with your stance or form (*S
 automatic unless you choose otherwise, and its tooltip says what that comes to on your
 character), *Gamepad UI enemy targeting*, and the switch for mouse mode. Three more pages sit
 under FreeControl: **Mouse mode**, with the two click buttons, the pointer speed, whether the
-game may bring the pointer out by itself and whether the triggers turn the mouse wheel;
+game may bring the pointer out by itself, whether windows and the Esc key do, and whether the
+triggers turn the mouse wheel;
 **Other buttons**; and **Combinations**.
 
 ## What it changes, and puts back
@@ -290,9 +301,11 @@ when you switch it off:
 | `GamePadEmulateShift` / `Ctrl` / `Alt` | Set to `none` where one of them names a button FreeControl uses (by default: LT as Shift), a button you gave a job on the Other buttons page, or one you bound to a page arrow (by default LB is Ctrl). Set to the button you chose, for those you chose on the Combinations page. |
 | `GamePadCursorLeftClick`, `GamePadCursorRightClick` | The two buttons that click while the mouse pointer is out: the stick clicks unless you choose others. Set with mouse mode switched off as well, for the pointer the game brings out by itself. |
 | `GamePadCursorCentering = 0` | With it on, the game pins the mouse pointer to the middle of the screen. It is off unless something turned it on. |
-| `GamePadCursorAutoEnable = 0`, `GamePadCursorForTargeting = 0` | Only when you untick *The game may bring the pointer out*: the game then leaves its stick pointer away when a window opens and when a spell is aimed at the ground. |
+| `GamePadCursorAutoEnable = 0` | While mouse mode is on, unless you tick *Windows and the Esc key bring the pointer out*: the game then leaves its stick pointer away when a window opens, and its Esc key opens the game menu where it would have brought the pointer out. Also when you untick *The game may bring the pointer out*. |
+| `GamePadCursorForTargeting = 0` | Only when you untick *The game may bring the pointer out*: the game then leaves its stick pointer away when a spell is aimed at the ground. |
 | `GamePadCursorSpeedStart`, `...Accel`, `...Max` | Only when you change the pointer speed: all three are scaled together from your own values. |
 | `SoftTargetInteract = 3` | The Interact command picks nearby things by itself (Options > Controls > Enable Interact Key). |
+| `interactKeyWarningTutorial = 1` | With the Interact key on, the game shows a tip at login until a key is on "Interact With Target" in its Key Bindings screen. FreeControl gives Interact to a controller button in its own way, which the tip does not count, so it marks the tip as read, as the tip's close button does. |
 | `SoftTargetInteractArc = 1`, `SoftTargetInteractRange = 20`, `SoftTargetIconGameObject = 1` | The reach Gamepad UI mode uses for Interact. |
 | `SoftTargetEnemyArc = 1` | Only when you tick *Gamepad UI enemy targeting*: the enemy the game picks for you has to be in front of you. |
 
@@ -380,6 +393,17 @@ is hidden. Version 1.2.0 asked for the first without ending the second, and a pl
 button in the middle of play saw nothing. The pointer is now brought out by ending camera mode
 first, the order ConsolePort uses, and `/fc status` prints what the game says about both, how
 often the button was pressed and what came of it.
+
+The Esc key runs `ToggleGameMenu`, which goes down a list of handlers and opens the menu only if
+none of them takes the press (`Blizzard_GameMenuEsc`). Two of them (`Blizzard_Game/Shared/Game.lua`)
+ask `CanAutoSetGamePadCursorControl`: one brings the stick pointer out where the game may do that
+by itself, the other puts it away, and between them the menu is never reached. A player reported
+exactly that on 1.9.0: after one use of the mouse button, Esc turned the pointer on and off until
+a reload. The same check sits in front of every window that opens, and one console variable
+answers it, `GamePadCursorAutoEnable`. With mouse mode on FreeControl sets it to 0
+([CVars.lua](FreeControl/CVars.lua)), and `/fc status` prints what that function answers at the
+moment. What else the client goes by when it answers is not documented, and why Esc opened the
+menu for that player until the button was first used is not known.
 
 The game treats a mouse button as two things: a click on a window comes from the two buttons named
 by `GamePadCursorLeftClick` and `GamePadCursorRightClick`, and a click on the world goes through
@@ -484,7 +508,7 @@ of the game's interface art into a git-ignored folder the first time they are ne
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 308 scenarios, runs on every push):
+**Mock client** (fast, 318 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
@@ -495,7 +519,9 @@ combat, secure snippets run in a restricted environment, a button standing in fo
 report being held, key presses travel through override bindings (and, where there is none, the
 player's own bindings) to button clicks, in combat cooldown numbers come back sealed and are
 refused by cooldown frames, using the controller puts the client in camera mode where the pointer
-stays hidden until that is ended, while the stick pointer is out its two click buttons become
+stays hidden until that is ended, the Esc key and the Game menu command go through the game's
+own handlers (which bring the stick pointer out or put it away, and do not open the menu,
+wherever the game may move the pointer by itself), while the stick pointer is out its two click buttons become
 mouse clicks, a button that stands in for Ctrl, Alt or Shift is that key while it is held (so a
 button pressed with it is looked up as a combination first, and as itself only when the
 combination has no binding), and a font string that was given no text answers nil when asked for
@@ -505,7 +531,7 @@ the classic rules, and one scenario walks every class through every stance setti
 in and out of combat, checking that each button shows and casts the slot the rules give it. It is
 a model, so a pass shows the addon is consistent with that model, not that the game agrees.
 
-**Simulator** (Blizzard's real interface code, 56 tests in two passes, about half a minute):
+**Simulator** (Blizzard's real interface code, 61 tests in three passes, under a minute):
 
     tools/sim/lab/build-image.sh     # once: fetches the simulator (about 180 MB) and builds its image
     tools/sim/run.sh
@@ -525,7 +551,11 @@ against the Forever client's own lists.
 `docs/sim-screenshot.png` is the bar as that run draws it; the simulator has no game art, so
 filled slots are blank there. A second, short pass runs with the simulator's own party of four
 (`tools/sim/tests-party`), where the jobs that step through a party target each member through
-Blizzard's secure action button, in a fight.
+Blizzard's secure action button, in a fight. A third (`tools/sim/tests-esc`) presses Esc through
+Blizzard's own handlers for the key: with mouse mode on they open and close the game menu, and
+where the game's rule is asked for back they turn the stick pointer on and off in its place,
+which is what the released 1.9.0 did there. The stick pointer and the client's answer to "may the
+game move the pointer by itself" are stood in for; the handlers and the menu are Blizzard's.
 
 What it cannot show: it implements about half of the client's API, does not seal anything in
 combat, has no stick pointer of its own (the tests stand in for it), has no real key or controller

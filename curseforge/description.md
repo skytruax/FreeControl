@@ -95,13 +95,15 @@ Some things still want a mouse: a vendor, a quest window, your bags, dragging a 
 4. Click the **right stick** to right-click: use, sell, loot, talk.
 5. Press Y again and the pointer is gone. Jumping puts it away too.
 
+B and the Esc key open the game menu as they always do, with the pointer out or away.
+
 The triggers keep choosing your sets the whole time. The two click buttons and the pointer's speed are yours to change on the *Mouse mode* page of the settings (`/fc`).
 
 There is nothing to set up: FreeControl binds Y itself, the same way it binds Interact. To have Y do something else, click it on the bar; any other no-trigger button can be the mouse button instead (choose *Mouse pointer on / off*), and so can a bumper or a paddle, from the *Other buttons* page.
 
 Rather have one more spell? Untick *Mouse mode* in the settings and Y is an ordinary action slot instead, with an action of its own on each page. The game still brings out its own pointer when a window needs one, and your two click buttons still click.
 
-Playing with a real mouse in your other hand? The game brings its stick pointer out by itself whenever a window opens, which gets in the mouse's way. Untick *The game may bring the pointer out* on the *Mouse mode* page as well, and nothing on the controller takes the pointer.
+Playing with a real mouse in your other hand? With *Mouse mode* unticked the game brings its stick pointer out by itself whenever a window opens, and to aim a spell at the ground either way, which gets in the mouse's way. Untick *The game may bring the pointer out* on the *Mouse mode* page as well, and nothing on the controller takes the pointer.
 
 ## FreeControl, Gamepad UI mode or ConsolePort?
 
@@ -113,11 +115,12 @@ Playing with a real mouse in your other hand? The game brings its stick pointer 
 While it is active, FreeControl sets a few console variables, and puts your own values back at logout or when you switch it off:
 
 - controller input is turned on, if it was off (this is not Gamepad UI mode);
-- the Interact key behaviour is turned on, with the reach Gamepad UI mode uses;
+- the Interact key behavior is turned on, with the reach Gamepad UI mode uses, and the game's tip about binding an Interact key, which would then come up at every login, is marked as read;
 - the left trigger stops standing in for Shift, which is the game's default and would keep it from registering as held; the left bumper stops standing in for Ctrl once you give it a job; and a button you chose to hold for combinations stands in for the key you chose;
 - the game's two mouse-click buttons for its stick pointer are set to the stick clicks (the game starts with RT and RB, and RT is a hotbar trigger);
 - the game's option that pins that pointer to the middle of the screen is switched off, if something had switched it on;
-- only if you ask for it: the game stops bringing its pointer out by itself, and picks only enemies in front of you, as Gamepad UI mode does.
+- while Mouse mode is on, the game is told not to bring that pointer out when a window opens: the same setting has its Esc key bring the pointer out in place of opening the game menu, and you have Y for the pointer (a tick box gives you the game's way back);
+- only if you ask for it: the game stops bringing its pointer out by itself altogether, and picks only enemies in front of you, as Gamepad UI mode does.
 
 It binds the D-pad, the face buttons and the triggers with override bindings. Those sit on top of your saved key bindings without changing them. A job you pick on the *Other buttons* page is a key binding of your own, like one made in the Key Bindings screen.
 

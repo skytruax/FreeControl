@@ -952,6 +952,8 @@ local function MouseNote()
 		or "No button brings the mouse pointer out. Click a no-trigger button on the bar and choose \"Mouse pointer on / off\", or give a bumper or a paddle that job under Other buttons."
 	if not ns.db.gamePointer then
 		how = how .. " The game is told not to bring the pointer out by itself."
+	elseif ns.db.windowPointer then
+		how = how .. " A window that opens brings it out as well, and so does the Esc key, which no longer opens the game menu then."
 	end
 	return how .. " While the pointer is out, the right stick moves it and the two buttons below click."
 end
@@ -975,7 +977,8 @@ local function BuildMouse(panel)
 	local y = -90
 	y = Heading(panel, "The pointer", left, y)
 	y = Check(panel, left, y, "Mouse mode", MouseModeTip, "mouseMode", ns.SetMouseMode)
-	y = Check(panel, left, y, "The game may bring the pointer out", "Whatever FreeControl does, the game brings its stick pointer out by itself: when a window opens, and to aim a spell that is cast on the ground. Untick this to stop that while FreeControl is active (console variables GamePadCursorAutoEnable and GamePadCursorForTargeting are set to 0, and your own values put back afterwards). With Mouse mode unticked as well, nothing on the controller takes the mouse pointer: for playing with a real mouse beside the controller.", "gamePointer")
+	y = Check(panel, left, y, "The game may bring the pointer out", "Whatever FreeControl does, the game brings its stick pointer out by itself: to aim a spell that is cast on the ground, and when a window opens (with Mouse mode ticked, only if the box below is ticked too). Untick this to stop both while FreeControl is active (console variables GamePadCursorAutoEnable and GamePadCursorForTargeting are set to 0, and your own values put back afterwards). With Mouse mode unticked as well, nothing on the controller takes the mouse pointer: for playing with a real mouse beside the controller.", "gamePointer")
+	y = Check(panel, left, y, "Windows and the Esc key bring the pointer out", "The game has one rule for two things. Where a window that opens may bring the stick pointer out, the Esc key brings it out as well, and puts it away on the next press: it no longer opens the game menu, and neither does the Game menu job on the bar. While Mouse mode is ticked you have a button for the pointer, so FreeControl switches that rule off (console variable GamePadCursorAutoEnable is set to 0, and your own value put back afterwards): Esc opens the game menu, and a window that opens leaves the pointer to you. Tick this to have the game's rule back, Esc included. With Mouse mode unticked the game's rule holds whether this is ticked or not.", "windowPointer")
 
 	y = Heading(panel, "While the pointer is out", left, y - 8)
 	y = Choice(panel, left, y, "Left click", "The left mouse button while the mouse pointer is out. Pick a button you can hold while your right thumb steers, such as a stick click or a bumper, so you can drag spells and items. The rest of the time the button does whatever you bound it to.", ClickChoices,
@@ -1240,6 +1243,7 @@ local HELP = {
 	"/fc pager on | off - show or hide the page selector under the LT + RT set",
 	"/fc mouse - bring the controller's mouse pointer out or put it away (on | off: mouse mode itself; off makes its button an action slot)",
 	"/fc gamepointer on | off - whether the game may bring the mouse pointer out by itself (off: for playing with a real mouse)",
+	"/fc windowpointer on | off - with mouse mode on: whether a window that opens, and the Esc key, bring the mouse pointer out (off: Esc opens the game menu)",
 	"/fc wheel on | off - while the mouse pointer is out, the two triggers turn the mouse wheel",
 	"/fc front on | off - have the game pick only enemies in front of you, as Gamepad UI mode does",
 	"/fc click left | right <BUTTON> - the button that clicks while the mouse pointer is out (game = leave it to the game)",
@@ -1298,6 +1302,8 @@ SlashCmdList.FREECONTROL = function(message)
 		SetHold(HOLD_NAMES[first], second == "none" and "none" or second:upper())
 	elseif command == "gamepointer" and ns.IsOneOf(first, "on", "off") then
 		Set("gamePointer", first == "on")
+	elseif command == "windowpointer" and ns.IsOneOf(first, "on", "off") then
+		Set("windowPointer", first == "on")
 	elseif command == "wheel" and ns.IsOneOf(first, "on", "off") then
 		Set("wheelTriggers", first == "on")
 	elseif command == "triggers" and ns.IsOneOf(first, "hold", "lock") then
