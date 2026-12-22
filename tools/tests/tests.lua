@@ -471,6 +471,35 @@ test("the controller code follows Nintendo B then A and reports a failed sound",
 	truthy(Printed("Could not play Feather%.wav"))
 end)
 
+test("the controller code stays quiet while Pug Unit Frames plays the tune, and shows when it plays it itself", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	Load()
+	FeatherTunePlayingUntil = GetTime() + 12 -- Pug Unit Frames came to the last press first
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 0, "one copy at a time")
+	M.Advance(12)
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 1, "free again once it has ended")
+	local left = FeatherTunePlayingUntil - GetTime()
+	truthy(left > 11.8 and left <= 12)
+end)
+
+test("the controller code does not repeat a failed sound Pug Unit Frames has just reported", function()
+	Load()
+	PlaySoundFile = function()
+		FeatherTuneFailedAt = GetTime() -- Pug Unit Frames tried first in this frame and said so
+		return false
+	end
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(Printed("Feather%.wav"), false)
+	M.Advance(1)
+	PlaySoundFile = function() return false end
+	EnterCode(directions .. "PAD2 PAD1")
+	truthy(Printed("Could not play Feather%.wav"))
+	truthy(GetTime() - FeatherTuneFailedAt < 0.5, "it leaves the time of its own report, so Pug Unit Frames does not repeat it either")
+end)
+
 -- The colour a texture was last given, as text.
 local function Colour(region)
 	local c = region.calls.SetVertexColor

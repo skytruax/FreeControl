@@ -638,7 +638,15 @@ end
 local sequence = { "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }
 local padKeys = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLTRIGGER", "PADRTRIGGER" }
 for _, key in ipairs(Layout.OTHER_KEYS) do padKeys[#padKeys + 1] = key end
-local held, matched, lastPress, playingUntil = {}, 0, 0, 0
+local held, matched, lastPress = {}, 0, 0
+
+-- Pug Unit Frames hides the same tune behind the same presses, and with both installed each of
+-- them sees every press. So the two share one global, the time until which the tune is playing:
+-- the first to reach the last press sets it and plays, the other finds it set and stays quiet.
+local function TuneIsPlaying(now)
+	local untilWhen = FeatherTunePlayingUntil
+	return type(untilWhen) == "number" and now < untilWhen
+end
 
 local function WatchCode()
 	-- Until the first Up there is just one key to check. A held key counts only once.
@@ -656,7 +664,7 @@ local function WatchCode()
 		held[key] = down or nil
 	end
 	if now - lastPress > 2 then matched = 0 end
-	if not pressedKey or now < playingUntil or not ns.db.enabled then return end
+	if not pressedKey or TuneIsPlaying(now) or not ns.db.enabled then return end
 	lastPress = now
 	local expected = sequence[matched + 1]
 	if matched >= 8 and Layout.GetStyleKey() == "nintendo" then
@@ -671,8 +679,10 @@ local function WatchCode()
 	if matched == #sequence then
 		matched = 0
 		if PlaySoundFile(ART .. "Feather.wav", "SFX") then
-			playingUntil = now + 12 -- length of Feather.wav, rounded up
-		else
+			FeatherTunePlayingUntil = now + 12 -- length of Feather.wav, rounded up
+		elseif FeatherTuneFailedAt ~= now then
+			-- Said once: with Pug Unit Frames installed too, both have just tried.
+			FeatherTuneFailedAt = now
 			ns.Print("Could not play Feather.wav. Check Sound Effects and the FreeControl installation.")
 		end
 	end

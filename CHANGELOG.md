@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.10.3
+
+- Pug Unit Frames now has the hidden D-pad tune too. With both addons installed it plays once, not twice: whichever addon hears the last press first plays it and the other stays quiet.
+
 ## v1.10.2
 
 - The hidden D-pad tune has a new recording. It runs for 12 seconds and can be played again as soon as it ends.
