@@ -229,21 +229,46 @@ async_test("in combat a held key makes its button look pressed, then it springs 
 end)
 
 -- SimInput dispatches clicks but does not provide physical key state or an audio device, so the
--- two questions the addon asks the game are answered here: "is this key down" and "play this file".
-local function EntersTheCode(keys, done)
+-- questions the addon asks the game are answered here: "is this key down", "what does the
+-- controller report of its buttons" and "play this file".
+local REPORTED = { "PADDUP", "PADDRIGHT", "PADDDOWN", "PADDLEFT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLSHOULDER", "PADRSHOULDER" }
+
+-- Enters the keys one after another. byReport: the game says no for every controller button
+-- asked about as a key, and the controller's own report of its buttons has to do.
+local function EntersTheCode(keys, done, byReport)
 	Reset()
 	FeatherTunePlayingUntil = nil -- a tune an earlier test started is over
 	local isDown, play = IsKeyDown, PlaySoundFile
+	local state, toIndex, toBinding = C_GamePad.GetDeviceMappedState, C_GamePad.ButtonBindingToIndex, C_GamePad.ButtonIndexToBinding
 	local current, calls, sound, channel = nil, 0
-	IsKeyDown = function(key) return current == key end
+	IsKeyDown = function(key)
+		if byReport and key:find("^PAD") then return false end
+		return current == key
+	end
 	PlaySoundFile = function(file, bus)
 		calls, sound, channel = calls + 1, file, bus
 		return true
+	end
+	if byReport then
+		-- The game numbers the buttons from 0 where it names them and lists their state from 1.
+		C_GamePad.GetDeviceMappedState = function(...)
+			local buttons = {}
+			for place, name in ipairs(REPORTED) do buttons[place] = name == current end
+			return { name = "A stand-in controller", labelStyle = "Letters", buttonCount = #REPORTED, axisCount = 0, stickCount = 0, buttons = buttons, axes = {}, sticks = {} }
+		end
+		C_GamePad.ButtonBindingToIndex = function(name)
+			for place, button in ipairs(REPORTED) do
+				if button == name then return place - 1 end
+			end
+			return nil
+		end
+		C_GamePad.ButtonIndexToBinding = function(number) return REPORTED[number + 1] end
 	end
 	local function press(i)
 		current = keys[i]
 		if not current then
 			IsKeyDown, PlaySoundFile = isDown, play
+			C_GamePad.GetDeviceMappedState, C_GamePad.ButtonBindingToIndex, C_GamePad.ButtonIndexToBinding = state, toIndex, toBinding
 			done(function()
 				assertEquals(1, calls)
 				assertEquals("Interface\\AddOns\\FreeControl\\Art\\Feather.ogg", sound)
@@ -260,8 +285,18 @@ local function EntersTheCode(keys, done)
 	press(1)
 end
 
+-- This one comes first: once the game has answered for a controller button as a key, the addon
+-- stops asking the controller itself about it, for as long as the simulator runs.
+async_test("a controller the game does not answer for as keys is read from its own report: ten presses request the sound", function(done)
+	EntersTheCode({ "PADDUP", "PADDUP", "PAD3", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADLSHOULDER", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2" }, done, true)
+end)
+
 async_test("the ten controller presses request the bundled sound on the main channel", function(done)
 	EntersTheCode({ "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }, done)
+end)
+
+async_test("the controller's B and A the other way round request it too, with other buttons pressed in between", function(done)
+	EntersTheCode({ "PADDUP", "PADDUP", "PADDDOWN", "PADRSHOULDER", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2" }, done)
 end)
 
 async_test("the same ten presses on the keyboard's arrow keys, B and A request it too", function(done)

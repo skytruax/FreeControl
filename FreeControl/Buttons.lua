@@ -637,14 +637,67 @@ end
 -- Listen without capturing input: even Cancel and Jump keep their normal bindings. The presses
 -- can be made on the controller, on the keyboard (the arrow keys, then B and A), or on the two mixed.
 local sequence = { "U", "U", "D", "D", "L", "R", "L", "R", "B", "A" } -- Up Up Down Down Left Right Left Right B A
--- What a key says towards the sequence. A controller button that says nothing is a wrong press.
--- Of the keyboard only these six keys are looked at.
+-- What a key says towards the sequence. No other key or button is looked at, so none can get in
+-- the way.
 local padSays = { PADDUP = "U", PADDDOWN = "D", PADDLEFT = "L", PADDRIGHT = "R", PAD2 = "B", PAD1 = "A" }
 local keyboardSays = { UP = "U", DOWN = "D", LEFT = "L", RIGHT = "R", B = "B", A = "A" }
-local watchedKeys = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLTRIGGER", "PADRTRIGGER" }
-for _, key in ipairs(Layout.OTHER_KEYS) do watchedKeys[#watchedKeys + 1] = key end
-for _, key in ipairs({ "UP", "DOWN", "LEFT", "RIGHT", "B", "A" }) do watchedKeys[#watchedKeys + 1] = key end
+local watchedKeys = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "UP", "DOWN", "LEFT", "RIGHT", "B", "A" }
+local PAD_BUTTONS = 6
 local held, matched, lastPress = {}, 0, 0
+local firstFace -- the controller button that was taken for B, the ninth press
+
+-- Two ways to learn that a controller button is down. The game answers for one as for a key of
+-- the keyboard, which is how Blizzard's own controller code asks. And the controller reports
+-- its buttons itself. On one player's game the keyboard's keys were seen and the controller's
+-- buttons were not, so the controller's own report is asked for as well, for each button until
+-- the game has been seen to answer for it.
+local keysSee, keysSeeCount = {}, 0 -- [key] = true: the game has answered yes for that button
+local stateFails = false            -- asking the controller went wrong: said once, not tried again
+local places, placesName, placesCount = {}, nil, nil -- [key] = its place in the controller's own list
+
+-- The game numbers a controller's buttons from 0 where it names them, and hands their state out
+-- as a list that starts at 1 (Blizzard's own controller code says so of the sticks, which are
+-- told the same way). A button whose number does not lead back to its name, or that has no
+-- place in the list, is left out.
+local function AskController()
+	local state = C_GamePad.GetDeviceMappedState()
+	if not state then return nil end
+	if state.name ~= placesName or state.buttonCount ~= placesCount then
+		places, placesName, placesCount = {}, state.name, state.buttonCount
+		for key in pairs(padSays) do
+			local number = C_GamePad.ButtonBindingToIndex(key)
+			if number and C_GamePad.ButtonIndexToBinding(number) == key and type(state.buttons[number + 1]) == "boolean" then
+				places[key] = number + 1
+			end
+		end
+	end
+	return state
+end
+
+-- The controller's own report, while it is still wanted and can be had.
+local function ControllerState()
+	if keysSeeCount == PAD_BUTTONS or stateFails
+		or not (C_GamePad and C_GamePad.GetDeviceMappedState and C_GamePad.ButtonBindingToIndex and C_GamePad.ButtonIndexToBinding) then
+		return nil
+	end
+	local asked, state = ns.Try(AskController)
+	if not asked then
+		stateFails = true -- reported like any other error; the game is still asked about the keys
+		return nil
+	end
+	return state
+end
+
+local function IsDown(key, state)
+	if IsKeyDown(key) then
+		if padSays[key] and not keysSee[key] then
+			keysSee[key], keysSeeCount = true, keysSeeCount + 1
+		end
+		return true
+	end
+	local place = state and not keysSee[key] and places[key]
+	return place and state.buttons[place] == true or false
+end
 
 -- Pug Unit Frames hides the same tune behind the same presses, and with both installed each of
 -- them sees every press. So the two share one global, the time until which the tune is playing:
@@ -655,14 +708,15 @@ local function TuneIsPlaying(now)
 end
 
 local function WatchCode()
+	local state = ControllerState()
 	-- Until the first Up there are just two keys to check. A held key counts only once.
-	if matched == 0 and not IsKeyDown("PADDUP") and not IsKeyDown("UP") then
+	if matched == 0 and not IsDown("PADDUP", state) and not IsDown("UP") then
 		held.PADDUP, held.UP = nil, nil
 		return
 	end
 	local now, pressedKey = GetTime(), nil
 	for _, key in ipairs(watchedKeys) do
-		local down = IsKeyDown(key)
+		local down = IsDown(key, state)
 		if down and not held[key] then
 			-- Two new presses in the same frame have no reliable order.
 			pressedKey = pressedKey and "chord" or key
@@ -673,8 +727,16 @@ local function WatchCode()
 	if not pressedKey or TuneIsPlaying(now) or not ns.db.enabled then return end
 	lastPress = now
 	local said = keyboardSays[pressedKey] or padSays[pressedKey]
-	if matched >= 8 and (pressedKey == "PAD1" or pressedKey == "PAD2") and Layout.GetStyleKey() == "nintendo" then
-		said = said == "A" and "B" or "A" -- B, A are reversed on this layout
+	-- A controller's B and A stand the other way round on a pad lettered the Nintendo way, and
+	-- what the game says of the lettering need not be what is printed on the pad in the
+	-- player's hands. So the controller's two may end the sequence in either order, as long as
+	-- they are two.
+	if pressedKey == "PAD1" or pressedKey == "PAD2" then
+		if matched == 8 then
+			said = "B"
+		elseif matched == 9 then
+			said = pressedKey ~= firstFace and "A" or nil
+		end
 	end
 	if said ~= sequence[matched + 1] then
 		-- A third Up still leaves two consecutive Ups at the start of a new attempt.
@@ -682,6 +744,9 @@ local function WatchCode()
 		return
 	end
 	matched = matched + 1
+	if matched == 9 then
+		firstFace = padSays[pressedKey] and pressedKey or nil
+	end
 	if matched == #sequence then
 		matched = 0
 		-- The main channel: heard with Sound Effects switched off too.

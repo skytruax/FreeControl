@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.10.5
+
+- Fixed: the hidden D-pad tune played from the keyboard but not from a controller. The controller's buttons are now also read from the controller's own report, not only by asking the game about them as if they were keys. Its B and A may end the presses either way round, because what the game says of a pad's lettering need not be what is printed on it. And no other controller button is looked at, so none can get in the way.
+- With Pug Unit Frames installed as well, update it to 0.3.18, which has the same fix.
+
 ## v1.10.4
 
 - Fixed: the hidden D-pad tune stayed silent. Its sound now ships as an `.ogg` file, which the game is known to play (it was a `.wav`), and it plays on the main sound channel, so it is heard with Sound Effects switched off too. Sound itself has to be on.

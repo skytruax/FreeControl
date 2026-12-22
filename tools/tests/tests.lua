@@ -447,9 +447,10 @@ test("the controller code rejects wrong, held, interrupted, expired and disabled
 	local plays = 0
 	PlaySoundFile = function() plays = plays + 1; return true end
 	Load()
-	EnterCode(directions .. "PAD1 PAD2")
-	EnterCode(directions:sub(8) .. "PAD2 PAD1")
-	EnterCode(directions .. "PADPADDLE1 PAD2 PAD1")
+	EnterCode(directions:sub(8) .. "PAD2 PAD1")   -- an Up short
+	EnterCode("PADDUP PADDUP PADDDOWN PADDLEFT PADDDOWN PADDRIGHT PADDLEFT PADDRIGHT PAD2 PAD1") -- two the wrong way round
+	EnterCode(directions .. "PADDDOWN PAD2 PAD1") -- a Down too many
+	EnterCode(directions .. "PAD1 PAD1")          -- one button twice is not the two
 	EnterCode(directions)
 	M.Advance(2.1)
 	EnterCode("PAD2 PAD1")
@@ -459,17 +460,133 @@ test("the controller code rejects wrong, held, interrupted, expired and disabled
 	SlashCmdList.FREECONTROL("on")
 	EnterCode("PAD2 PAD1")
 	eq(plays, 0)
+	-- Two at once, the right one checked last so that only the count of presses tells them apart.
+	EnterCode(directions .. "PAD2")
+	M.KeyDown("PADDLEFT")
+	M.KeyDown("PAD1")
+	M.Advance(.05)
+	M.KeyUp("PADDLEFT")
+	M.KeyUp("PAD1")
+	M.Advance(.05)
+	eq(plays, 0, "two buttons together are not a press of the code")
+	M.KeyDown("PADDUP")
+	for _ = 1, 4 do M.Advance(.05) end
+	M.KeyUp("PADDUP")
+	M.Advance(.05)
+	EnterCode(directions:sub(15) .. "PAD2 PAD1")
+	eq(plays, 0, "a held Up is one Up")
 	EnterCode(directions .. "PAD2 PAD1")
-	eq(plays, 1, "still works after re-enabling")
+	eq(plays, 1, "still works after all that")
 end)
 
-test("the controller code follows Nintendo B then A and reports a failed sound", function()
+test("the controller code takes the controller's B and A either way round, and reports a failed sound", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	-- Nothing hangs on the lettering: what the game says of it need not be what is printed on the pad.
 	Load({ labelStyle = "nintendo" })
-	PlaySoundFile = function() return false end
 	EnterCode(directions .. "PAD2 PAD1")
-	eq(Printed("Feather%.ogg"), false)
+	eq(plays, 1)
+	M.Advance(12)
+	EnterCode(directions .. "PAD1 PAD2")
+	eq(plays, 2, "and the other way round")
+	M.Advance(12)
+	PlaySoundFile = function() return false end
 	EnterCode(directions .. "PAD1 PAD2")
 	truthy(Printed("Could not play Feather%.ogg"))
+end)
+
+test("the controller code ignores every controller button that is not part of it", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	Load()
+	local asked, ask = {}, IsKeyDown
+	IsKeyDown = function(key) asked[key] = true; return ask(key) end
+	EnterCode("PADDUP PADDUP PADPADDLE1 PADDDOWN PADDDOWN PADLSTICK PADDLEFT PADDRIGHT PADPADDLE2 PADDLEFT PADDRIGHT PADRSTICK PAD2 PAD1")
+	eq(plays, 1, "other buttons pressed in between")
+	M.Advance(12)
+	EnterCode(directions .. "PAD1 PAD2")
+	eq(plays, 2, "and the last two the other way round, on a pad the game takes for an Xbox one")
+	truthy(asked.PADDUP and asked.PAD1 and asked.UP and asked.A)
+	-- (X and Y are asked about by the bar itself, for the look of a button that is held.)
+	for _, key in ipairs({ "PADPADDLE1", "PADPADDLE2", "PADLSTICK", "PADRSTICK", "PADLSHOULDER", "PADRSHOULDER", "PADBACK", "PADFORWARD" }) do
+		eq(asked[key], nil, key .. " is not asked about for the code")
+	end
+	IsKeyDown = ask
+	eq(#M.luaErrors, 0)
+end)
+
+test("the controller code takes the controller's own word where the game will not answer for its buttons", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	M.padBlind = true -- IsKeyDown says no for every controller button: only the keyboard is seen that way
+	Load()
+	EnterCode(directions .. "PAD2")
+	eq(plays, 0, "not before A")
+	EnterCode("PAD1")
+	eq(plays, 1)
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 1, "no overlapping copies")
+	M.Advance(12)
+	EnterCode(directions .. "PAD1 PAD2")
+	eq(plays, 2, "either way round here too")
+	M.Advance(12)
+	EnterCode("PADDUP UP PADDDOWN DOWN LEFT PADDRIGHT PADDLEFT RIGHT PAD2 A")
+	eq(plays, 3, "and mixed with the keyboard")
+	M.Advance(12)
+	M.KeyDown("PADDUP")
+	for _ = 1, 4 do M.Advance(.05) end
+	M.KeyUp("PADDUP")
+	M.Advance(.05)
+	EnterCode(directions:sub(15) .. "PAD2 PAD1")
+	EnterCode(directions:sub(8) .. "PAD2 PAD1")
+	eq(plays, 3, "a held Up is one Up, and an Up short is not the code")
+	eq(#M.luaErrors, 0)
+end)
+
+test("the controller code believes no button whose number and name do not agree", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	M.padBlind, M.padMisnamed = true, true
+	Load()
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 0, "no button is taken on a guess")
+	EnterCode(arrows .. "B A")
+	eq(plays, 1, "the keyboard is as good as ever")
+	eq(#M.luaErrors, 0)
+end)
+
+test("the controller code stops asking a controller that fails, says so once, and goes on with the keys", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	M.padStateFails = true
+	Load()
+	local asked = M.padAsked
+	for _ = 1, 3 do M.Advance(.05) end
+	eq(M.padAsked, asked + 1, "asked once, and not again after it failed")
+	eq(#M.luaErrors, 1, "and the failure was reported")
+	wipe(M.luaErrors)
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 1, "the game still answers for the buttons")
+	M.Advance(12)
+	EnterCode(arrows .. "B A")
+	eq(plays, 2, "and for the keyboard")
+end)
+
+test("the controller code stops asking the controller once the game has answered for all six buttons", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	Load()
+	M.Advance(.05)
+	local before = M.padAsked
+	M.Advance(.05)
+	truthy(M.padAsked > before, "asked while nothing is known of the game's answers")
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 1, "both ways saw every press, and each counted once")
+	local asked = M.padAsked
+	M.Advance(12)
+	EnterCode(directions .. "PAD1 PAD2")
+	eq(M.padAsked, asked, "the game's own answers are enough from here on")
+	eq(plays, 2)
 end)
 
 test("the controller code can be entered on the keyboard: the arrow keys, then B and A", function()
@@ -500,15 +617,19 @@ end)
 test("the controller code takes presses from the controller and the keyboard mixed", function()
 	local plays = 0
 	PlaySoundFile = function() plays = plays + 1; return true end
-	Load({ labelStyle = "nintendo" })
+	Load()
 	EnterCode("PADDUP UP PADDDOWN DOWN LEFT PADDRIGHT PADDLEFT RIGHT B A")
-	eq(plays, 1, "on the keyboard B is B, whatever the controller's layout")
+	eq(plays, 1)
 	M.Advance(12)
-	EnterCode(arrows .. "PAD1 PAD2")
-	eq(plays, 2, "and that layout's own B then A still end it")
+	EnterCode(arrows .. "PAD1 A")
+	eq(plays, 2, "either of the controller's two for B, then the keyboard's A")
 	M.Advance(12)
-	EnterCode(arrows .. "PAD2 PAD1")
-	eq(plays, 2, "its A then B do not")
+	EnterCode(arrows .. "B PAD2")
+	eq(plays, 3, "the keyboard's B, then either of the controller's two for A")
+	M.Advance(12)
+	EnterCode(arrows .. "PAD1 B")
+	EnterCode(arrows .. "A PAD1")
+	eq(plays, 3, "the keyboard's own letters keep their order")
 	EnterCode(arrows .. "B")
 	M.KeyDown("PADDLEFT")
 	M.KeyDown("A")
@@ -516,7 +637,7 @@ test("the controller code takes presses from the controller and the keyboard mix
 	M.KeyUp("PADDLEFT")
 	M.KeyUp("A")
 	M.Advance(.05)
-	eq(plays, 2, "a key and a button together are not a press of the code")
+	eq(plays, 3, "a key and a button together are not a press of the code")
 	eq(#M.luaErrors, 0)
 end)
 

@@ -97,6 +97,10 @@ local M = {
 	cooldownEvents = { "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN" }, -- raised when one starts
 	luaErrors = {},        -- what reached the game's error handler
 	down = {},             -- [key] = true while the key is physically held
+	padBlind = false,      -- the game answers no for every controller button asked about as a key (IsKeyDown)
+	padMisnamed = false,   -- the game's numbers for a controller's buttons do not lead back to their names
+	padStateFails = false, -- asking the controller for its state raises an error
+	padAsked = 0,          -- how often the controller's buttons were asked for (a state handed out with them)
 	all = {},              -- every frame, for M.Advance
 	now = 100,             -- seconds on the game's clock
 }
@@ -898,7 +902,10 @@ function M.Tap(key)
 	return result
 end
 
-function IsKeyDown(key) return M.down[key] or false end
+function IsKeyDown(key)
+	if M.padBlind and key:find("^PAD") then return false end
+	return M.down[key] or false
+end
 
 -- Lets time pass: runs the OnUpdate script of every visible frame that has one.
 function M.Advance(seconds)
@@ -1493,7 +1500,33 @@ C_GamePad = {
 	IsEnabled = function() return M.cvars.GamePadEnable == "1" end,
 	GetAllDeviceIDs = function() return { 1 } end,
 	GetActiveDeviceID = function() return 1 end,
-	GetDeviceMappedState = function() return { labelStyle = M.labelStyle or "Letters" } end,
+	-- The game names a button by its number, counted from 0, and hands the buttons' state out as
+	-- a list that starts at 1. Asked with a device (Layout.lua, for the lettering) or without.
+	GetDeviceMappedState = function(deviceID)
+		if deviceID == nil then
+			M.padAsked = M.padAsked + 1
+			assert(not M.padStateFails, "the controller's state cannot be had")
+		end
+		local buttons = {}
+		for place, name in ipairs(M.PAD_BUTTONS) do buttons[place] = M.down[name] == true end
+		return {
+			name = "A controller", labelStyle = M.labelStyle or "Letters", buttonCount = #M.PAD_BUTTONS, axisCount = 0, stickCount = 0,
+			buttons = buttons, axes = {}, sticks = {},
+		}
+	end,
+	ButtonBindingToIndex = function(name)
+		for place, button in ipairs(M.PAD_BUTTONS) do
+			if button == name then return place - 1 end
+		end
+		return nil
+	end,
+	-- A controller the game cannot map answers with the name of the button beside it.
+	ButtonIndexToBinding = function(number) return M.PAD_BUTTONS[number + 1 + (M.padMisnamed and 1 or 0)] end,
+}
+M.PAD_BUTTONS = {
+	"PADDUP", "PADDRIGHT", "PADDDOWN", "PADDLEFT", "PAD1", "PAD2", "PAD3", "PAD4", "PAD5", "PAD6",
+	"PADLSTICK", "PADRSTICK", "PADLSHOULDER", "PADRSHOULDER", "PADLTRIGGER", "PADRTRIGGER",
+	"PADFORWARD", "PADBACK", "PADSYSTEM", "PADSOCIAL", "PADPADDLE1", "PADPADDLE2", "PADPADDLE3", "PADPADDLE4",
 }
 -- Asking for the pointer does not end camera mode: that is a separate request.
 function SetGamePadCursorControl(enabled)
