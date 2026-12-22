@@ -634,6 +634,50 @@ local function WatchRoleKeys()
 	end
 end
 
+-- Listen to the pad without capturing input: even Cancel and Jump keep their normal bindings.
+local sequence = { "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }
+local padKeys = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLTRIGGER", "PADRTRIGGER" }
+for _, key in ipairs(Layout.OTHER_KEYS) do padKeys[#padKeys + 1] = key end
+local held, matched, lastPress, playingUntil = {}, 0, 0, 0
+
+local function WatchCode()
+	-- Until the first Up there is just one key to check. A held key counts only once.
+	if matched == 0 and not IsKeyDown("PADDUP") then
+		held.PADDUP = nil
+		return
+	end
+	local now, pressedKey = GetTime(), nil
+	for _, key in ipairs(padKeys) do
+		local down = IsKeyDown(key)
+		if down and not held[key] then
+			-- Two new presses in the same frame have no reliable order.
+			pressedKey = pressedKey and "chord" or key
+		end
+		held[key] = down or nil
+	end
+	if now - lastPress > 2 then matched = 0 end
+	if not pressedKey or now < playingUntil or not ns.db.enabled then return end
+	lastPress = now
+	local expected = sequence[matched + 1]
+	if matched >= 8 and Layout.GetStyleKey() == "nintendo" then
+		expected = matched == 8 and "PAD1" or "PAD2" -- B, A are reversed on this layout
+	end
+	if pressedKey ~= expected then
+		-- A third Up still leaves two consecutive Ups at the start of a new attempt.
+		matched = pressedKey == "PADDUP" and (matched == 2 and 2 or 1) or 0
+		return
+	end
+	matched = matched + 1
+	if matched == #sequence then
+		matched = 0
+		if PlaySoundFile(ART .. "Feather.wav", "SFX") then
+			playingUntil = now + 16
+		else
+			ns.Print("Could not play Feather.wav. Check Sound Effects and the FreeControl installation.")
+		end
+	end
+end
+
 animator:SetScript("OnUpdate", function(self, elapsed)
 	for frame, age in pairs(releasing) do
 		age = age + elapsed
@@ -648,6 +692,7 @@ animator:SetScript("OnUpdate", function(self, elapsed)
 	end
 	if watchRoleKeys then
 		WatchRoleKeys()
+		WatchCode()
 	elseif not next(releasing) then
 		self:Hide()
 	end
@@ -1132,6 +1177,8 @@ end
 -- the client for range updates. Assign puts both back.
 function Buttons:Release()
 	watchRoleKeys = false
+	matched = 0
+	wipe(held)
 	for frame in pairs(pressed) do
 		frame.fc.mouseDown = nil
 		Press(frame, "keyDown", false)

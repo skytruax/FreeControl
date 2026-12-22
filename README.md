@@ -40,11 +40,12 @@ controller and play.
 
 ## What you get
 
-![Hold LB for page 2 or RB for page 3, then release for page 1. Each page has a different spell on Y.](curseforge/web/10-pages.jpg)
+![Hold for page 2 or page 3, then release for page 1. Each page has a different spell on Y.](curseforge/web/10-pages.jpg)
 
-**Hold for a page:** Type `/fc buttons` and give LB *Hold for page 2* and RB *Hold for page 3*.
-Hold a bumper, use a spell or item, then let go to return to page 1. If both are down, the last
-one pressed wins. Release it and the other held page comes back. The buttons are examples, not defaults.
+**Hold for a page:** In **Options > Key Bindings > FreeControl**, assign *Hold for page 2* and
+*Hold for page 3* to any available keybind: a keyboard key, mouse button, controller button or
+combination. Hold it, use a spell or item, then let go to return to page 1. If you hold both,
+the last press wins. Release it and the other held page comes back.
 
 <table>
   <tr>
@@ -131,8 +132,8 @@ because Blizzard's bar would be bound to the same buttons.
   the regular action bars, dragging one *off* a slot needs Shift while the action bars are locked.
 - **Pages:** the bar has three pages, the Gamepad UI's three, each with its own buttons. The small
   plate under the LT + RT set shows which one is up, and the arrow at each end of it turns the
-  page, in a fight too. To turn it from the controller, give two buttons the job: on the *Other
-  buttons* page of the settings, or in **Options > Key Bindings** under FreeControl. Choose
+  page, in a fight too. Bind any page command in **Options > Key Bindings > FreeControl**,
+  under *Other buttons* (`/fc buttons`) or directly on a button of the bar. Choose
   *Next page* and *Previous page* to stay on the page you choose, or *Hold for page 2* and
   *Hold for page 3* for a temporary switch, including in combat.
   Both parts are optional. Untick *Page selector on the bar* on the settings page and the plate
@@ -264,7 +265,7 @@ because Blizzard's bar would be bound to the same buttons.
 | `/fc reset` | Put the bar back where it started. |
 | `/fc page 2` | Show another of the three pages. The arrows under the LT + RT set do the same. |
 | `/fc pages off` | Keep the bar on one page, the one `/fc page` picks; nothing turns it (`on` to bring the pages back). |
-| `/fc pager off` | Take the page selector off the bar. A button you gave a page arrow still turns the page (`on` to show it again). |
+| `/fc pager off` | Hide the page selector. Page turns and holds still work via keybinds (`on` to show it again). |
 | `/fc buttons` | Open the Other buttons page: jobs for the bumpers, stick clicks, Start, Back and paddles. |
 | `/fc combos` | Open the Combinations page: jobs for buttons pressed together. |
 | `/fc hold alt PADRSHOULDER` | The button to hold as Ctrl (`ctrl`), Alt (`alt`) or Shift (`shift`) for combinations. `none` for no button. |
@@ -442,8 +443,8 @@ Pages and stances ([Bindings.lua](FreeControl/Bindings.lua), [Layout.lua](FreeCo
 which slot each button shows is decided by the same secure header that rebinds the keys, because
 both can change in a fight. `Buttons:Assign` hands it every button's slot on every page and where
 each stance keeps its slots; a restricted snippet then sets the buttons' `action` attribute, and
-the pictures follow the attribute. Three things run that snippet: a click on a page arrow (a
-secure button, so a key bound to it works in combat), a state driver that reports which stance
+the pictures follow the attribute. Three things run that snippet: a page turn or hold (secure
+buttons, so any key bound to them works in combat), a state driver that reports which stance
 bar is up (one `[bonusbar:N]` clause per stance), and a settings change. The snippet asks the game
 nothing: what it needs to know about a slot's contents (whether a button is to show a stance kept
 from another of its slots) is worked out by ordinary code outside combat and handed over as
@@ -517,7 +518,7 @@ For matching lettering, use Inter and put LifeCraft in `tools/.font-cache/LifeCr
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 324 scenarios, runs on every push):
+**Mock client** (fast, 327 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
@@ -540,7 +541,7 @@ the classic rules, and one scenario walks every class through every stance setti
 in and out of combat, checking that each button shows and casts the slot the rules give it. It is
 a model, so a pass shows the addon is consistent with that model, not that the game agrees.
 
-**Simulator** (Blizzard's real interface code, 62 tests in three passes):
+**Simulator** (Blizzard's real interface code, 64 tests in three passes):
 
     tools/sim/lab/build-image.sh     # once: fetches the simulator (about 180 MB) and builds its image
     tools/sim/run.sh

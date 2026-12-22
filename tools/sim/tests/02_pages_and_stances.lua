@@ -172,7 +172,28 @@ test("a button the player bound to an arrow turns the page in a fight", function
 	Clean()
 end)
 
-test("hold either bumper in combat, cast with a trigger and return to page one on release", function()
+test("page holds work with ordinary keyboard, mouse, controller and modified bindings in combat", function()
+	Reset()
+	for _, key in ipairs({ "F8", "BUTTON4", "PADPADDLE2", "SHIFT-F9" }) do
+		local original = GetBindingAction(key)
+		for page = 2, 3 do
+			local command = ns.Bindings.PAGE_COMMANDS["hold" .. page]
+			assertTrue(SetBinding(key, command) and true)
+			assertEquals(command, GetBindingAction(key, true))
+			A_Admin.SetInCombat(true)
+			SimInput.KeyDown(key)
+			assertEquals(page, ns.Layout.GetPage())
+			assertEquals(PAGE[page][0], Slots(0))
+			SimInput.KeyUp(key)
+			ShowsPage(1)
+			A_Admin.SetInCombat(false)
+		end
+		SetBinding(key, original ~= "" and original or nil)
+	end
+	Clean()
+end)
+
+test("hold overlapping page bindings in combat, cast with a trigger and return to page one on release", function()
 	Reset()
 	assertTrue(ns.Options.Bind("PADLSHOULDER", ns.Bindings.PAGE_COMMANDS.hold2))
 	assertTrue(ns.Options.Bind("PADRSHOULDER", ns.Bindings.PAGE_COMMANDS.hold3))

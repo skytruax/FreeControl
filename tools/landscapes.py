@@ -10,18 +10,18 @@ W, H = 1920, 1080
 Y, X = np.ogrid[:H, :W]
 x, y = X.astype('f'), Y.astype('f')
 
-# Zenith, sky, mist, cloud light, distant rock, shadow, spark; luminary (x, y, radius).
+# Zenith, sky, mist, cloud light, distant rock, shadow, spark; sunlight (x, y).
 _SCENES = [
-    ('060731 192baf 46eaff ff99f6 39379b 101544 ffa42b', (289, 358, 144)),  # Moonkeep
-    ('300f42 cb4050 ffa449 fffda1 9b3851 391331 ffca64', (1550, 489, 163)),  # Red sands
-    ('021725 0d7969 b2f880 fffcb2 167269 052833 e6ff63', (1360, 258, 0)),  # Highleaf
-    ('020b27 10508c 9eefff 64ffc7 265694 091837 88faff', (1512, 249, 44)),  # Ice strait
-    ('160d53 a94ed5 ffa2ac fff690 7940b2 26184d ffc654', (1550, 326, 76)),  # Sky isles
-    ('100b25 762038 ff6032 ffb455 932036 250f26 ff6020', (1560, 389, 0)),  # Cinder sea
-    ('042f66 179abc ffcd7c fffbe6 337899 10254b ffd872', (1425, 500, 62)),  # Trade wind
-    ('180e39 6745ae ff9bda 86ebff 5d409d 1d1241 59f9ff', (416, 383, 85)),  # Ghostwood
-    ('341955 b85070 ffd991 fff7b1 914761 291a3b ffb940', (356, 528, 89)),  # Amber pass
-    ('100d29 6a2558 f77561 ffe5a0 703054 1c122e ff4541', (1516, 348, 114)),  # Eclipse
+    ('579ecf c8e5ef fff4cd fff9e5 7395aa 304e5a db7438', (417, 275)),  # Spring valley
+    ('84c3d5 f9d9ac ffeaba fff7d8 d7a25e 935033 ffc358', (1570, 338)),  # Sunstone aqueduct
+    ('8cc7c8 f7e8a2 fffecc fff4af 83ac54 355637 ffe066', (1370, 205)),  # Highleaf
+    ('51a0d2 d1edff e3f5ff fffff2 82a9c9 325782 d9fcff', (1474, 267)),  # Snowmelt
+    ('6aa4dc ffbf9f ffe7d1 fff5da a791b6 4b5278 ffc655', (1550, 351)),  # Sky isles
+    ('e38d72 ffc67b fff1b7 fff5d7 c87849 834345 ffd836', (1560, 379)),  # Firelight
+    ('219dd5 a3e6eb fff4c8 fffff0 5299ae 156086 fff2b9', (400, 274)),  # Trade wind
+    ('82badd ffc29d fff3cf fff3cb df9092 704255 ffe1d5', (416, 320)),  # Blossom wood
+    ('8db6da fcd193 fff1b6 fffce8 957b84 594d58 ffa738', (335, 380)),  # Amber pass
+    ('6bbddc d4edf1 fcf6c5 fff9dc 679997 255660 ebb440', (334, 241)),  # Summer highlands
 ]
 
 
@@ -46,59 +46,25 @@ def _noise(rng, scale, aspect=1, height=H):
     return result
 
 
-def _sky(scene, palette, sun, rng, r, vapor, cloud):
-    dark, blue, mist, light, _, shadow, _ = palette
-    cx, cy, radius = sun
-    im = Image.new('RGB', (W, H), dark)
-    _wash(im, blue, (y / 540) ** 1.6)
-    _wash(im, mist, (y / 712) ** 4)
-    dist = np.hypot(x - cx, y - cy)
-    glow = np.exp(-dist / 310)
-    night = scene in (0, 3, 7)
-    flame = mist if night else light
-    _wash(im, light, .72 * np.exp(-((x - (W - cx)) / 435) ** 2 - ((y - 485) / 195) ** 2))
-    if night or scene in (4, 9):
-        dust = np.exp(-((y + .45 * x - 850 + 38 * cloud) / 135) ** 2)
-        _wash(im, light, dust * (.086 + .074 * cloud))
-        d = ImageDraw.Draw(im, 'RGBA')
-        for _ in range(3100 if night else 480):
-            u, v, a = r.randrange(W), r.randrange(650), r.random() ** 4
-            d.point((u, v), (235, 250, 255, int(40 + 210 * a)))
-            if a > .86:
-                if a > .976:
-                    d.ellipse((u-6, v-6, u+6, v+6), (98, 208, 255, 35))
-                    d.line((u - 5, v, u + 5, v), (170, 235, 255, 155))
-                    d.line((u, v - 8, u, v + 8), (170, 235, 255, 155))
-                d.ellipse((u - 1, v - 1, u + 1, v + 1), (225, 248, 255, 235))
-    if scene == 3:
-        t = (x + .27 * y + 44 * np.sin(x/254)) / 185
-        for i, color in enumerate((light, (126, 100, 255), mist)):
-            edge = 280 + 115 * i + 90 * np.sin(1.8 * t + i) + 38 * np.cos(t * 4) - y
-            rays = _noise(rng, 50, 12)
-            _wash(im, color, (.62 + .17 * rays) * np.exp(-abs(edge) / np.where(edge > 0, 118, 16)))
-    _wash(im, flame, glow ** 1.9 * 1.28)
-    if radius:
-        limb = dist - radius
-        _wash(im, flame, .72 * np.exp(-np.abs(limb) / 46))
-        _wash(im, (255, 255, 241), 1.18 * np.exp(-np.maximum(limb, 0) / 4))
-        if night:
-            maria = _noise(rng, 43) + .45 * cloud
-            _wash(im, blue, (limb < -3) * (.23 + .23 * np.tanh(maria) + .11 * (y - cy) / radius))
-        if scene == 9:
-            _wash(im, dark, limb < -3)
-    # Ragged cloud banks, lit along the edge nearest the light.
-    density = cloud + .51 * vapor - 1.42 + ((x - 960) / 830) ** 2 + .38 * np.sin(y / 69)
-    opacity = np.clip(density + .55, 0, 1) * (.16 if scene in (2, 3, 7) else .54)
-    opacity *= (.31 + .69 * np.clip(y / 482, 0, 1))
-    _wash(im, dark, opacity * (.86 - glow))
-    _wash(im, flame, opacity * (.15 + glow + .6 * np.exp(-density ** 2 * 3)))
-    if scene == 5:
-        plume = (x - cx + (cy-y)*.69 + 45*cloud) / (58 + abs(cy-y)*.56)
-        _wash(im, dark, (.93 + .28*vapor) * np.exp(-plume**2) * np.clip((cy-y)/130, 0, 1))
-    if scene in (0, 1, 4, 6, 8):
+def _sky(scene, palette, sun, r, vapor, cloud):
+    zenith, blue, mist, light, rock, shadow, _ = palette
+    cx, cy = sun
+    im = Image.new('RGB', (W, H), zenith)
+    _wash(im, blue, (y / 480) ** .88)
+    _wash(im, mist, (y / 690) ** 4)
+    glow = np.exp(-np.hypot(x - cx, y - cy) / 300)
+    # Cumulus in two planes with a warm rim and cooler, shaded undersides.
+    for field, base in ((vapor, 375), (cloud + vapor * .32, 225)):
+        density = field + .56 - ((y - base) / 132) ** 2 + ((x - 960) / 1140) ** 2
+        cover = np.clip(density * 1.6, 0, 1)
+        _wash(im, _mix(blue, rock, .22), cover * .7)
+        _wash(im, light, cover * (.55 + (base - y) / 285 + glow + .23 * np.exp(-density**2)))
+    _wash(im, light, 1.28 * glow)
+    _wash(im, (255, 255, 253), .95 * glow ** 4)
+    if scene not in (2, 7):
         d = ImageDraw.Draw(im, 'RGBA')
         for i in range(9):
-            a, b = r.gauss(cx+52, 81), cy + r.gauss(19, 26)
+            a, b = r.gauss(cx+52, 78), cy + r.gauss(14, 26)
             s = r.uniform(3, 11)
             d.polygon([(a-s, b-s*.46), (a, b), (a+s, b-s*.78), (a+s*.32, b),
                        (a, b+s*.33), (a-s*.45, b-s*.14)], (*shadow, 202))
@@ -135,9 +101,9 @@ def _mountains(im, rng, profile, color, lit, direction, snow, rough):
     depth = np.full((H, W), -1, 'i2')
     np.maximum.at(depth, (terrain.astype(int).clip(0, H - 1), X), z)
     np.maximum.accumulate(depth, axis=0, out=depth)
-    value = .19 + .19 * np.tanh(slope[depth, X] * .78 - .34)
+    value = .26 + .23 * np.tanh(slope[depth, X] * .78 - .34)
     if snow:
-        value += (.12 + value*1.3) * np.clip((578 - y - slope[depth, X] ** 2 * 3) / 96, 0, 1)
+        value += (.12 + value*1.3) * np.clip((475 - y - slope[depth, X] ** 2 * 3) / 96, 0, 1)
     _wash(im, color, depth >= 0)
     _wash(im, lit, value * np.exp(-abs(depth) / 118) * (depth >= 0))
 
@@ -217,7 +183,7 @@ def _grove(d, r, u, v, size, color, rim):
             return
         for _ in range(28):
             p, q = r.gauss(a, 60), r.gauss(b, 31)
-            tint = _mix(color, rim, r.random()**3*.21)
+            tint = _mix(color, rim, .15 + r.random()**2*.6)
             for j in range(14):
                 m, n, w = r.gauss(p, 11), r.gauss(q, 9), r.uniform(3, 15)
                 d.polygon([(m-w, n), (m, n-w*.55), (m+w, n-w*.34), (m+w*.42, n+w*.36)], tint)
@@ -243,7 +209,7 @@ def _ship(d, u, v, scale, hull, canvas):
             b = height-24-i*h
             d.line(points((a-w, b), (a+w, b)), hull, 2)
             d.polygon(points((a-w+6, b), (a+w, b), (a+w+8, b-h*.49), (a+w, b-h+4),
-                             (a-w, b-h), (a-w+12, b-h*.51)), _mix(hull, canvas, .28+i*.19))
+                             (a-w, b-h), (a-w+12, b-h*.51)), _mix(hull, canvas, .65+i*.14))
 
 
 def _sea(im, rng, horizon, cx, shade, glow, glint):
@@ -259,6 +225,62 @@ def _sea(im, rng, horizon, cx, shade, glow, glint):
     im.paste(water, (0, horizon))
 
 
+def _meadow(im, r, rng, scene, horizon, mist, shadow):
+    """Bands of pasture, a glacial stream, and windblown wildflowers near the camera."""
+    d = ImageDraw.Draw(im, 'RGBA')
+    amber = scene == 8
+    dark = (126, 81, 47) if amber else (55, 96, 57)
+    grass = (230, 166, 57) if amber else (145, 179, 64)
+    sun = (255, 233, 144) if amber else (245, 232, 114)
+    # The near bank rolls in from opposite sides, revealing the water between the hills.
+    for i, base in enumerate((horizon - 18, horizon + 50, horizon + 133, horizon + 231)):
+        ridge = base + np.sin(x[0] / 326 + i * 2.8 + scene) * (19 + i * 14)
+        ridge += _noise(rng, 144, height=1)[0] * (2 + i)
+        tint = _mix(dark, mist, .44 - i * .14)
+        for _ in range(240 if i < 2 else 55):
+            a = r.randrange(W)
+            height = r.uniform(9, 35) * (1 + i * .24) * (.7 + .45 * cos(a / 77 + i))
+            _pine(d, r, a, ridge[a] + 8, height, tint)
+        start = max(0, int(min(ridge)))
+        area = im.crop((0, start, W, H))
+        depth = y[start:] - ridge
+        field = _noise(rng, 114, .18, area.height)
+        lit = .53 + .39 * np.cos(x / 198 + i * 2.1) + .105 * field - depth / 135
+        _wash(area, tint, depth > 0)
+        _wash(area, _mix(grass, mist, .4 - i * .13), (depth > 0) * (.66 + lit * .58))
+        _wash(area, sun, (depth > 0) * (.07 + lit * .52 + field * .07))
+        im.paste(area, (0, start))
+
+    depth = np.arange(H - horizon, dtype='f')[:, None] / (H - horizon)
+    bends = np.sin(4 + depth * 10 + scene) * (116 + depth * 160)
+    center = 832 - depth * 496 + bends
+    if scene == 9:
+        center = W - center
+    waves = _noise(rng, 55, .055, H - horizon)
+    bank = abs(x - center) - 240 * depth ** 1.75 - waves * 6
+    river = im.crop((0, horizon, W, H))
+    _wash(river, (243, 220, 154), bank < 9)
+    _wash(river, (64, 146, 166), bank < 0)
+    _wash(river, (221, 246, 245), (bank < 0) * (.85 - depth * .6 + .126 * waves))
+    _wash(river, mist, (bank < 0) * np.maximum(waves - 1.25, 0))
+    im.paste(river, (0, horizon))
+    # Foreshorten the grass and cluster the flowers along the stream rather than in the water.
+    for _ in range(15000):
+        a, b = r.randrange(W), r.randrange(horizon, H)
+        t = (b - horizon) / (H - horizon)
+        if bank[b - horizon, a] < 4:
+            continue
+        height = (1 + 30*t**3) * r.uniform(.15, 1.1)
+        tip = a + height * r.uniform(.05, .82), b - height
+        d.line((a, b, *tip), (*r.choice((dark, grass, sun)), r.randint(40, 152)), max(1, round(t*2)))
+        if r.random() < .085 and t > .38:
+            u, v = tip
+            petals = r.choice([mist, (255, 195, 52), (255, 252, 230), (233, 113, 54), (156, 155, 242)])
+            s = t**2 * r.uniform(1, 5)
+            d.ellipse((u-s, v-s*.56, u+s, v+s*.56), petals)
+            d.point((u, v), shadow)
+
+
 def render(w, h, scene):
     """Return an opaque RGBA painting; wide banners crop the same composition."""
     if not 0 <= scene < len(_SCENES):
@@ -266,15 +288,16 @@ def render(w, h, scene):
     colors, sun = _SCENES[scene]
     palette = [tuple(bytes.fromhex(c)) for c in colors.split()]
     _, _, mist, light, rock, shadow, spark = palette
-    cx, cy, _ = sun
+    cx, cy = sun
     r, rng = Random(183 + scene), np.random.default_rng(614 + scene)
     vapor = _noise(rng, 168, .23)
     cloud = _noise(rng, 226, .62)
-    im = _sky(scene, palette, sun, rng, r, vapor, cloud)
+    im = _sky(scene, palette, sun, r, vapor, cloud)
     d = ImageDraw.Draw(im, 'RGBA')
     forest = scene in (2, 7)
-    firs = scene in (0, 3, 4, 8)
-    horizon = (803, 826, 814, 760, 955, 868, 735, 823, 848, 800)[scene]
+    meadow = scene in (0, 8, 9)
+    firs = meadow or scene in (3, 4)
+    horizon = (701, 826, 814, 760, 955, 868, 735, 823, 758, 687)[scene]
     edge = abs((x[0] - r.uniform(800, 1130)) / 960) ** 1.6
     for k in range(3):
         color = _mix(rock, shadow, k * .39)
@@ -284,11 +307,11 @@ def render(w, h, scene):
                 _grove(d, r, a, 950, 1 + k*.18, color, mist)
             _wash(im, mist, (.62 - .21*k) * (.22 + y/1028 + vapor*.14))
         else:
-            ridge = 626 + k*84 - edge*(337 if scene == 3 else 208)
+            ridge = 572 + k*84 - edge*(337 if scene == 3 or meadow else 208)
             relief = _noise(rng, 348, height=1)[0]
             if scene == 0 and k == 0:
                 ridge = np.interp(x[0], [0, 80, 266, 360, 505, 620, 836, 958, 1287, 1610, 1900],
-                                  [414, 329, 521, 540, 408, 512, 638, 594, 577, 507, 350])
+                                  [211, 164, 331, 434, 304, 459, 533, 430, 525, 407, 193])
             else:
                 ridge += relief * (38 if k == 2 else 55)
             if scene in (1, 6):
@@ -297,7 +320,7 @@ def render(w, h, scene):
                 ridge += 145
             _mountains(im, rng, ridge, color, mist if scene == 0 else light, 1 if cx < W/2 else -1,
                        scene in (0, 3, 8), 7 if scene == 1 else 22)
-        _wash(im, mist, (.56 - k*.14) * np.clip((y - 418 - 79*k + vapor*35) / 237, 0, 1))
+        _wash(im, mist, (.7 - k*.15) * np.clip((y - 322 - 69*k + vapor*35) / 237, 0, 1))
     if forest or scene == 8:
         beams = _noise(rng, 85, height=1)[0, ((x + y*.55)*.76).astype(int)]
         _wash(im, light, (.09 + beams*.102) * np.exp(-((y-480) / 421) ** 2))
@@ -306,12 +329,12 @@ def render(w, h, scene):
     grain = _noise(rng, 66, 2.4)
     land = 886 - edge * 263 + _noise(rng, 122, height=1)[0] * 19
     if scene in (0, 4, 8, 9):
-        u, v, scale = {0: (1620, 615, 1), 4: (299, 538, .82), 8: (1633, 688, .54),
-                       9: (1550, 679, .88)}[scene]
+        u, v, scale = {0: (1618, 507, .68), 4: (299, 538, .82), 8: (1633, 688, .54),
+                       9: (234, 550, .65)}[scene]
         if scene == 0:
             _arches(d, r, u-450, v+54, 64, 6, shadow, rock, spark)
             land = np.minimum(land, v+40 + abs(x[0]-u+458)**.89*2.78 + grain[1]*11)
-        _keep(d, r, u, v, scale, shadow, _mix(mist, light, .3), spark)
+        _keep(d, r, u, v, scale, _mix(shadow, rock, .38), _mix(mist, light, .3), spark)
         if scene != 4:
             land = np.minimum(land, v-5 + np.maximum(0, abs(x[0]-u) - scale*208)*2 + grain[0]*6)
         else:
@@ -327,26 +350,25 @@ def render(w, h, scene):
         _arches(d, r, 59, 434, 144, 3, shadow, rock, spark)
         _arches(d, r, 549, 533, 102, 1, shadow, rock, spark)
     if scene == 6:
-        for u, size in ((1554, .28), (1344, .39), (427, 1.22)):
+        for u, size in ((1661, .52), (1403, .26), (210, 1.06)):
             _ship(d, u, horizon, size, _mix(rock, shadow, size*.75), light)
     if scene == 5:
         land = np.minimum(land, cy + np.maximum(0, abs(x[0]-cx)-59)**.88 * 1.51 + grain[0]*14)
     cut = y - land + grain * 7
-    _wash(im, shadow, cut > 0)
-    _wash(im, rock, (cut > 0) * (.32 + grain*.25) * np.exp(-abs(cut) / 166))
+    _wash(im, _mix(shadow, rock, .28), cut > 0)
+    _wash(im, rock, (cut > 0) * (.49 + grain*.25) * np.exp(-abs(cut) / 166))
+    if meadow:
+        _wash(im, (161, 171, 68), (cut > 0) * (.54 + .18 * grain) * np.exp(-abs(cut)/64))
     if firs:
         for i in range(1100):
             a = r.randrange(W)
-            _pine(d, r, a, land[a]+10, r.uniform(14, 44), shadow)
+            _pine(d, r, a, land[a]+10, r.uniform(14, 44), _mix(shadow, rock, .2))
     if scene in (0, 4):
-        falls = [(1441, 39), (1490, 14), (1507, 5)] if scene == 0 else [(167, 14), (404, 37), (1665, 22)]
+        falls = [(1503, 39), (1548, 14), (1566, 5)] if scene == 0 else [(167, 14), (404, 37), (1665, 22)]
         flow = sum(np.exp(-((x-a)/width*2)**2) for a, width in falls) * rng.uniform(.56, 1.05, (1, W))
         drop = np.maximum(0, y-v-9-grain*3)
         strands = flow[0, (X + (drop/73)**2 + grain*1.82).astype(int).clip(0, W-1)]
         _wash(im, (154, 251, 255), strands * np.clip(drop/10, 0, 1) * np.clip(1.4-drop/290, 0, 1))
-        if scene == 0:
-            spray = ((x-1456)/94)**2 + ((y-horizon+vapor*10)/32)**2
-            _wash(im, mist, (1 + cloud*.26) * np.exp(-spray))
     if scene == 5:
         depth = (y - cy).clip(0)
         phase = (x - cx + grain*14 + cloud*17) / (9 + depth*.079)
@@ -355,20 +377,24 @@ def render(w, h, scene):
         heat *= (cut > -6) * np.clip(1.3 + cloud*.51 + vapor*.23, .15, 1)
         _wash(im, spark, heat * 1.58)
         _wash(im, light, heat**3 * (.88 + vapor*.38))
-    _wash(im, mist, np.exp(-((y-horizon + vapor*25) / 76) ** 2)*.44)
-    if scene == 1:
+    _wash(im, mist, np.exp(-((y-horizon + vapor*22 + 32) / 97) ** 2)*.69)
+    if meadow:
+        _meadow(im, r, rng, scene, horizon, mist, shadow)
+    elif scene == 1:
         for i in range(4):
             dune = y - (738 + i*80 + 59*np.sin(x/346 + 2*i) + vapor*3)
-            _wash(im, _mix(rock, shadow, i*.32), dune > 0)
+            _wash(im, _mix(rock, shadow, i*.185), dune > 0)
             _wash(im, mist, (dune > 0) * np.exp(-abs(dune)/51) * (.4 + .37*np.sin(x/280 + i)))
     elif scene != 4:
-        _sea(im, rng, horizon, 680 if scene == 0 else cx, shadow, mist, _mix(light, mist, .52))
+        _sea(im, rng, horizon, cx, _mix(rock, shadow, .31), mist, light)
     # Foreground silhouettes and airborne particles stay out of the reflections.
     for k in range(2):
-        color = _mix(shadow, (1, 3, 16), .34 + k*.42)
+        color = _mix(shadow, rock, .33 - k*.31)
         shore = horizon + 293 + 123*k - edge*(329 + k*34) + _noise(rng, 216, height=1)[0]*34
-        if scene in (1, 4, 6):
+        if scene in (1, 4, 6) or meadow:
             shore += 93
+        if meadow:
+            shore += 134
         _wash(im, color, y > shore + grain*7)
         if firs:
             for i in range(330):
@@ -393,9 +419,9 @@ def render(w, h, scene):
                 d.ellipse((a-size, b-size, a+size, b+size), (*spark, 18))
         d.ellipse((a-radius, b-radius, a+radius, b+radius), (*spark, r.randrange(50, 246)))
 
-    bright = im.point(lambda c: max(0, c - 181) * 2.63)
+    bright = im.point(lambda c: max(0, c - 221) * .96)
     for radius in (6, 26):
         im = ImageChops.screen(im, bright.filter(ImageFilter.GaussianBlur(radius)))
-    texture = rng.standard_normal((H, W), 'f')*1.82 + vapor*1.4
+    texture = rng.standard_normal((H, W), 'f')*1.12 + vapor*.91
     im = Image.fromarray(np.clip(np.asarray(im) + texture[:, :, None], 0, 255).astype('B'))
     return ImageOps.fit(im, (w, h), Image.Resampling.LANCZOS).convert('RGBA')

@@ -404,6 +404,72 @@ test("command buttons look held while their key is down, but only with no trigge
 	M.KeyUp("PADRTRIGGER")
 end)
 
+local function EnterCode(keys)
+	for key in keys:gmatch("%S+") do
+		M.KeyDown(key)
+		M.Advance(.05)
+		M.Advance(.05) -- another frame with the same key down is not another press
+		M.KeyUp(key)
+		M.Advance(.05)
+	end
+end
+local directions = "PADDUP PADDUP PADDDOWN PADDDOWN PADDLEFT PADDRIGHT PADDLEFT PADDRIGHT "
+
+test("the controller code plays the bundled sound once without taking over actions, cancel or jump", function()
+	local plays = 0
+	PlaySoundFile = function(path, channel)
+		eq(path, "Interface\\AddOns\\FreeControl\\Art\\Feather.wav")
+		truthy(FileExists("FreeControl/Art/Feather.wav"))
+		eq(channel, "SFX")
+		plays = plays + 1
+		return true
+	end
+	Load()
+	M.EnterCombat()
+	EnterCode(directions .. "PAD2")
+	eq(plays, 0, "not before A")
+	EnterCode("PAD1")
+	eq(plays, 1, "no Start required")
+	eq(Used(), "182,182,184,184,181,183,181,183")
+	eq(M.commands[1][1], "TOGGLEGAMEMENU")
+	eq(M.commands[3][1], "JUMP")
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 1, "no overlapping copies")
+	M.Advance(16)
+	EnterCode("PADDUP " .. directions .. "PAD2 PAD1")
+	eq(plays, 2, "can restart after an extra Up")
+	eq(#M.luaErrors, 0)
+end)
+
+test("the controller code rejects wrong, held, interrupted, expired and disabled attempts", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	Load()
+	EnterCode(directions .. "PAD1 PAD2")
+	EnterCode(directions:sub(8) .. "PAD2 PAD1")
+	EnterCode(directions .. "PADPADDLE1 PAD2 PAD1")
+	EnterCode(directions)
+	M.Advance(2.1)
+	EnterCode("PAD2 PAD1")
+	EnterCode(directions)
+	SlashCmdList.FREECONTROL("off")
+	EnterCode(directions .. "PAD2 PAD1")
+	SlashCmdList.FREECONTROL("on")
+	EnterCode("PAD2 PAD1")
+	eq(plays, 0)
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(plays, 1, "still works after re-enabling")
+end)
+
+test("the controller code follows Nintendo B then A and reports a failed sound", function()
+	Load({ labelStyle = "nintendo" })
+	PlaySoundFile = function() return false end
+	EnterCode(directions .. "PAD2 PAD1")
+	eq(Printed("Feather%.wav"), false)
+	EnterCode(directions .. "PAD1 PAD2")
+	truthy(Printed("Could not play Feather%.wav"))
+end)
+
 -- The colour a texture was last given, as text.
 local function Colour(region)
 	local c = region.calls.SetVertexColor

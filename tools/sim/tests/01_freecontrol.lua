@@ -228,6 +228,37 @@ async_test("in combat a held key makes its button look pressed, then it springs 
 	end)
 end)
 
+async_test("the ten controller presses request the bundled sound on the effects channel", function(done)
+	Reset()
+	-- SimInput dispatches clicks but does not provide physical key state or an audio device.
+	local isDown, play = IsKeyDown, PlaySoundFile
+	local keys = { "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }
+	local current, calls, sound, channel = nil, 0
+	IsKeyDown = function(key) return current == key end
+	PlaySoundFile = function(file, bus)
+		calls, sound, channel = calls + 1, file, bus
+		return true
+	end
+	local function press(i)
+		current = keys[i]
+		if not current then
+			IsKeyDown, PlaySoundFile = isDown, play
+			done(function()
+				assertEquals(1, calls)
+				assertEquals("Interface\\AddOns\\FreeControl\\Art\\Feather.wav", sound)
+				assertEquals("SFX", channel)
+				NothingRefused()
+			end)
+			return
+		end
+		SimInput.AfterTicks(2, function()
+			current = nil
+			SimInput.AfterTicks(2, function() press(i + 1) end)
+		end)
+	end
+	press(1)
+end)
+
 test("the cooldown numbers option works", function()
 	Reset()
 	assertTrue(ns.db.cooldownNumbers)

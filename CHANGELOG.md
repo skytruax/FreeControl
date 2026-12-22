@@ -1,8 +1,13 @@
 # Changelog
 
+## v1.10.1
+
+- A little something for players with a D-pad and a good memory. Turn on Sound Effects.
+- The new daylight gallery shows how to use page holds with any available keybind.
+
 ## v1.10.0
 
-- **Hold for page 2** and **Hold for page 3** are new jobs in `/fc buttons` and **Options > Key Bindings > FreeControl**. Try LB and RB. Hold one, use a spell or item, then let go to return to page 1. If you hold both, the last one pressed wins until you release it. Works in combat with *Pages* enabled and controller slots selected. Next page and Previous page still work as before when no page is held.
+- **Hold for page 2** and **Hold for page 3** are new jobs in `/fc buttons` and **Options > Key Bindings > FreeControl**. Choose any available keybind. Hold it, use a spell or item, then let go to return to page 1. If you hold both, the last one pressed wins until you release it. Works in combat with *Pages* enabled and controller slots selected. Next page and Previous page still work as before when no page is held.
 - **Fixed shared actions across pages.** With Mouse mode off, changing Y on page 2 no longer changes LT + RT + Y on page 1. All four no-trigger face buttons now have independent slots on every page when assigned to actions. FreeControl saves these slots per character.
 - **After updating:** The new face slots start empty. Your old actions are still on their original LT + RT buttons. Drop the spells, items or macros you want onto the new slots once. No regular action bar or stance slot is taken.
 

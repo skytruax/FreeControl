@@ -1,4 +1,4 @@
-![FreeControl: the cross hotbar over a moonlit lake, with the right-trigger set selected](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/01-hero.jpg?v=1.10.0)
+![FreeControl: the cross hotbar over a sunlit mountain valley, with the right-trigger set selected](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/01-hero.jpg?v=1.10.0-daylight)
 
 ## Play Forever with a controller. Keep the rest of your game.
 
@@ -8,37 +8,37 @@ Forever's built-in Gamepad UI has a great idea at its heart: hold LT, RT or both
 
 FreeControl is that hotbar on its own. The game stays in normal mode. Your targeting stays yours. Your menus stay the ones you know. Pick up the controller and play.
 
-![The bar with no trigger held, then LT, then LT and RT, then RT: the held set grows and the others fade](https://raw.githubusercontent.com/skytruax/FreeControl/main/docs/demo.gif?v=1.6.0)
+![The bar with no trigger held, then LT, then LT and RT, then RT: the held set grows and the others fade](https://raw.githubusercontent.com/skytruax/FreeControl/main/docs/demo.gif?v=1.10.0-daylight)
 
 ## Why you will like it
 
 ### Hold a page, cast, release
 
-Type `/fc buttons` and give LB **Hold for page 2** and RB **Hold for page 3**, or pick any two spare buttons. Hold one, use a spell or item, then release to go straight back to page 1. If both are held, the most recent press wins until you let it go. It works in combat, too.
+In **Options > Key Bindings > FreeControl**, assign **Hold for page 2** and **Hold for page 3** to any available keybind: a keyboard key, mouse button, controller button or combination. Hold it, use a spell or item, then release to go straight back to page 1. If both are held, the most recent press wins until you let it go. It works in combat, too.
 
-![Simulator: hold LB or RB to change pages, with three different actions on Y](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/10-pages.jpg?v=1.10.0)
+![Simulator: hold a keybind for page 2 or page 3, then release for page 1. Each page shows a different action on Y.](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/10-pages.jpg?v=1.10.0-daylight)
 
 ### 32 buttons under your thumbs
 
 Four sets of eight on the D-pad and face buttons: one with no trigger, one for LT, one for RT, one for both. The set you are holding grows and the others step back, so you always know where you are.
 
-![The four sets: no trigger, LT, RT, and LT with RT](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/02-sets.jpg?v=1.10.0)
+![The four sets: no trigger, LT, RT, and LT with RT](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/02-sets.jpg?v=1.10.0-daylight)
 
 ### Drop anything, anywhere
 
 Drag spells, items and macros onto any action slot. FreeControl uses all 28 of Blizzard's controller slots per page and saves the four extra no-trigger face actions separately for each character. Changing Y on page 2 no longer changes LT + RT + Y on page 1.
 
-![A spell being dragged onto an empty slot of the bar](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/03-drop.jpg?v=1.10.0)
+![A spell being dragged onto an empty slot of the bar](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/03-drop.jpg?v=1.10.0-daylight)
 
 ### One button for the world
 
 Interact loots the corpse next to you, talks to the NPC in front of you, opens the chest, and attacks your target when there is nothing else to do.
 
-![The Interact button: loot, talk, open, attack](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/04-interact.jpg?v=1.10.0)
+![The Interact button: loot, talk, open, attack](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/04-interact.jpg?v=1.10.0-daylight)
 
 ### Three pages, a button press apart
 
-The bar has the Gamepad UI's three pages, each with its own 28 slots. A small plate under the bottom set shows the page and turns it, in a fight too, and any button you like can do it for you: the bumpers are made for it. The middle of the bar stays empty, for whatever you keep there.
+The bar has the Gamepad UI's three pages, each with its own 28 controller slots. The selector under the bottom set shows the current page. Click its arrows or bind **Next page** and **Previous page** to stay on the page you choose, even in combat.
 
 Both are optional. The settings can take the plate off the bar and leave the turning to your buttons, or keep the bar on one page altogether.
 
@@ -50,13 +50,13 @@ Buttons pressed together count too. On the *Combinations* page, hold LB and pres
 
 Any button of the bar can have a job instead of a slot as well, and there are jobs for playing in a group: step through the party, invite your target, accept an invitation, roll Need, Greed or Pass. Thanks to apoguita for those.
 
-![FreeControl in normal mode over floating islands](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/05-normal-mode.jpg?v=1.10.0)
+![FreeControl in normal mode over floating islands](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/05-normal-mode.jpg?v=1.10.0-daylight)
 
 ### Made for combat
 
 Every slot shows what a normal action bar shows: cooldowns with a countdown, item counts, range and out-of-mana colouring. Sets switch in the middle of a fight, the button sinks under your thumb, and its cooldown shows the moment it starts. An equipped item is ringed in the colour of its rarity.
 
-![Slots showing a cooldown, out of range, not enough energy, not usable, an item count and an action in progress](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/06-combat.jpg?v=1.10.0)
+![Slots showing a cooldown, out of range, not enough energy, not usable, an item count and an action in progress](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/06-combat.jpg?v=1.10.0-daylight)
 
 ### Every stance and form has its own buttons
 
@@ -70,7 +70,7 @@ Already have Cat and Bear bars set up in the normal interface? They are on the l
 
 Xbox, PlayStation and Nintendo button labels, matched to the controller you plug in.
 
-![The same set with Xbox, PlayStation and Nintendo labels](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/07-controllers.jpg?v=1.10.0)
+![The same set with Xbox, PlayStation and Nintendo labels](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/07-controllers.jpg?v=1.10.0-daylight)
 
 And two more things:
 
@@ -83,17 +83,17 @@ And two more things:
 2. Log in with your controller connected. The bar appears above your action bars.
 3. Drag your spells onto the slots. Hold LT, RT or both to reach the other sets.
 4. With no trigger held, the D-pad is four more action slots, X is Interact, Y brings out the mouse pointer, B is Cancel / game menu, and A is Jump. Click any of them on the bar to change what it does.
-5. Give your bumpers and paddles their jobs under *Other buttons* (`/fc buttons`). Pick page holds for temporary access or Next page and Previous page to stay on a page. Buttons pressed together get their jobs under *Combinations* (`/fc combos`).
+5. Pick any keybind for page holds or turns in **Options > Key Bindings > FreeControl**. You can also use *Other buttons* (`/fc buttons`) or *Combinations* (`/fc combos`).
 
 Type `/fc` for the settings, `/fc unlock` to drag the bar where you want it, and `/fc status` to see what the addon sees, which helps in a bug report.
 
-![The bar with every slot empty, labelled set by set](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/08-controls.jpg?v=1.10.0)
+![The bar with every slot empty, labelled set by set](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/08-controls.jpg?v=1.10.0-daylight)
 
 ## Mouse mode: a pointer on your sticks
 
 Some things still want a mouse: a vendor, a quest window, your bags, dragging a spell onto the bar. Mouse mode gives you one without putting the controller down.
 
-![Mouse mode: Y brings the pointer out, the left stick click is the left mouse button and the right stick click the right](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/09-mouse-mode.jpg?v=1.10.0)
+![Mouse mode: Y brings the pointer out, the left stick click is the left mouse button and the right stick click the right](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/09-mouse-mode.jpg?v=1.10.0-daylight)
 
 1. Press **Y** with no trigger held: the button wearing FreeControl's mascot, a little black dog that is half chihuahua, half beetle. The mouse pointer comes out, and the button lights up.
 2. Steer the pointer with the **right stick**.
