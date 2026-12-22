@@ -40,6 +40,12 @@ controller and play.
 
 ## What you get
 
+![Hold LB for page 2 or RB for page 3, then release for page 1. Each page has a different spell on Y.](curseforge/web/10-pages.jpg)
+
+**Hold for a page:** Type `/fc buttons` and give LB *Hold for page 2* and RB *Hold for page 3*.
+Hold a bumper, use a spell or item, then let go to return to page 1. If both are down, the last
+one pressed wins. Release it and the other held page comes back. The buttons are examples, not defaults.
+
 <table>
   <tr>
     <td width="50%" valign="top">
@@ -60,7 +66,7 @@ controller and play.
       front of you, opens the chest, and attacks your target when nothing else is in reach.
     </td>
     <td width="50%" valign="top">
-      <img src="curseforge/gallery/05-normal-mode.png" alt="A sketch of the normal interface with the FreeControl bar as the one thing added">
+      <img src="curseforge/gallery/05-normal-mode.png" alt="The FreeControl bar over floating islands, with Gamepad UI off">
       <b>Everything else stays yours.</b> Bumpers and stick clicks are free for whatever targeting
       you like, the menus are the ones you know, and your action bars are not rearranged.
     </td>
@@ -92,8 +98,8 @@ controller and play.
   </tr>
 </table>
 
-<sub>The pictures on this page are illustrations, not screenshots, drawn by <code>tools/make_listing.py</code>
-from the addon's own textures and layout numbers. The spell icons in them are Blizzard's, and the
+<sub>The gallery combines FreeControl captures from the Forever UI simulator with illustrated scenery.
+The combat examples and trigger animation are diagrams. The spell icons are Blizzard's, and the
 title lettering is LifeCraft, a typeface by Eliot Truelove.</sub>
 
 ## Install
@@ -126,12 +132,13 @@ because Blizzard's bar would be bound to the same buttons.
 - **Pages:** the bar has three pages, the Gamepad UI's three, each with its own buttons. The small
   plate under the LT + RT set shows which one is up, and the arrow at each end of it turns the
   page, in a fight too. To turn it from the controller, give two buttons the job: on the *Other
-  buttons* page of the settings, or in **Options > Key Bindings** under FreeControl. The bumpers
-  are the obvious pair. The middle of the bar is left empty for whatever you keep there.
+  buttons* page of the settings, or in **Options > Key Bindings** under FreeControl. Choose
+  *Next page* and *Previous page* to stay on the page you choose, or *Hold for page 2* and
+  *Hold for page 3* for a temporary switch, including in combat.
   Both parts are optional. Untick *Page selector on the bar* on the settings page and the plate
   is gone while your buttons still turn the page; untick *Pages* and the bar stays on one page,
   the one picked under *Page*.
-- **Same slots as the Gamepad UI:** the slots are the ones Blizzard's controller bars use, which
+- **Controller storage:** 28 slots per page are the ones Blizzard's controller bars use, which
   are separate from your normal action bars. Anything you already set up in Gamepad UI mode is
   there when you log in, and your regular bars are left alone (the one exception is under
   *Stances and forms* below).
@@ -343,11 +350,10 @@ when FreeControl is switched off.
   making the enemy you face your target when you attack belong to that mode. FreeControl offers
   party members as jobs for buttons and combinations, and the same narrowing of the game's pick
   to the enemies in front of you.
-- The game's controller slots have no place for the four face buttons with no trigger held. A
-  face button you make an action slot (which is what the mouse button becomes with mouse mode
-  off) borrows the LT + RT slot of the same button on the page before: Y on page 1 and LT + RT +
-  Y on page 3 are one slot, and so on round. It has its own action on each page, but that action
-  also shows on the other button.
+- FreeControl saves the four extra no-trigger face actions on each page per character, outside
+  Blizzard's controller slots. **Upgrading from 1.9.1 or earlier:** these new slots start empty.
+  The old actions are still on LT + RT on the preceding page (page 3 for page 1). Drop a spell,
+  item or macro on the new face slot once. Changing it no longer changes any other page.
 - A second changing set and the D-pad keep their stance actions in the slots of the game's own
   action bar for that stance, so what you drop on them in a form also shows on that bar. The
   rest of your regular action bars is never touched.
@@ -496,19 +502,22 @@ does that is what pointed to the cause.
 
     python3 tools/make_art.py        # redraw FreeControl/Art/*.tga      (Pillow, numpy, cairosvg or Inkscape)
     python3 tools/preview.py         # docs/preview.png: the bar as the addon lays it out
-    python3 tools/make_listing.py    # the README and CurseForge pictures (uses the Inter font if installed)
+    python3 tools/game_icons.py          # cache icons before the simulator runs offline
+    python3 tools/sim/capture-gallery.py # transparent hotbars from the Forever simulator image below
+    python3 tools/make_listing.py        # composite gallery art, web copies and description (markdown)
 
 The mascot on the mouse button is drawn by hand as an SVG, `tools/art/chihuahua-beetle.svg`;
 `make_art.py` sets it into the button's ring, which is what needs cairosvg or Inkscape.
 
 The pictures show a Rogue's spell icons. `tools/game_icons.py` downloads those from a public mirror
 of the game's interface art into a git-ignored folder the first time they are needed; add
-`--placeholders` to draw stand-ins instead and download nothing.
+`--placeholders` to `make_listing.py` to skip the two preceding commands and draw stand-ins instead.
+For matching lettering, use Inter and put LifeCraft in `tools/.font-cache/LifeCraft_Font.ttf`.
 
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 318 scenarios, runs on every push):
+**Mock client** (fast, 324 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
@@ -531,7 +540,7 @@ the classic rules, and one scenario walks every class through every stance setti
 in and out of combat, checking that each button shows and casts the slot the rules give it. It is
 a model, so a pass shows the addon is consistent with that model, not that the game agrees.
 
-**Simulator** (Blizzard's real interface code, 61 tests in three passes, under a minute):
+**Simulator** (Blizzard's real interface code, 62 tests in three passes):
 
     tools/sim/lab/build-image.sh     # once: fetches the simulator (about 180 MB) and builds its image
     tools/sim/run.sh

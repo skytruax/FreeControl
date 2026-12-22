@@ -718,6 +718,8 @@ ROLES = {
     "Party4": ((230, 106, 88), draw_pips(4)),
     "PageNext": ((136, 112, 232), draw_page_next),
     "PagePrev": ((186, 112, 214), draw_page_prev),
+    "PageHold2": ((74, 132, 232), draw_pips(2)),
+    "PageHold3": ((176, 96, 224), draw_pips(3)),
     "Invite": ((92, 190, 104), draw_invite),
     "Request": ((86, 156, 226), draw_request),
     "Leave": ((222, 96, 84), draw_leave),

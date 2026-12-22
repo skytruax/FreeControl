@@ -611,16 +611,17 @@ test("a no-trigger button can be turned into an action slot", function()
 	Load()
 	ns.db.roles[5] = "action"
 	ns.RequestRefresh()
-	eq(Slots(0), "181 182 183 184 261 - - -", "borrows a slot from page 3")
+	eq(Slots(0), "181 182 183 184 F1-5 - - -", "independent slot")
 	eq(Binding("PAD3"), "click:FreeControlKey0_5", "X now presses that slot")
 	truthy(M.frames.FreeControlButton0_5:IsShown(), "action button shown")
 	eq(ns.Buttons.role[5]:IsShown(), false, "stand-in hidden")
 	M.Tap("PAD3")
-	eq(Used(), "261", "casts")
+	eq(Used(), "", "empty slot casts nothing")
+	eq(#M.direct, 0, "no direct action either")
 
 	ns.db.page = 3
 	ns.RequestRefresh()
-	eq(Slots(0), "237 238 239 240 233 - - -", "on page 3 it borrows from page 2 instead")
+	eq(Slots(0), "237 238 239 240 F3-5 - - -", "independent slot on page 3")
 	eq(Slots(3), "257 258 259 260 261 262 263 264", "page 3 LT+RT set keeps its own slots")
 end)
 
@@ -763,7 +764,7 @@ test("only D-pad buttons that are action slots change with the stance", function
 	Load({ stanceSet = "all", roles = roles })
 	M.bonusbar = 1
 	M.RunDrivers()
-	eq(Slots(0), "- 82 83 84 261 - - -", "D-pad Left runs a command and X is a plain slot; neither changes")
+	eq(Slots(0), "- 82 83 84 F1-5 - - -", "D-pad Left runs a command and X is a plain slot; neither changes")
 	eq(Binding("PADDLEFT"), "cmd:TARGETNEARESTENEMY", "the command button still runs its command")
 end)
 
@@ -1116,7 +1117,7 @@ test("the mouse button acts once for a press, however long it is held", function
 	eq(ns.Mouse:GetHistory().presses, 1, "one press counted")
 end)
 
-test("the Key Bindings screen gets the two page buttons and nothing else", function()
+test("the Key Bindings screen gets the four page buttons and nothing else", function()
 	Load()
 	eq(BINDING_NAME_FREECONTROL_TOGGLECURSOR, nil, "no binding for the mouse button: the addon binds that itself")
 	eq(ns.ToggleCursor, nil, "and no function for one to call")
@@ -1127,7 +1128,7 @@ test("the Key Bindings screen gets the two page buttons and nothing else", funct
 		truthy(_G["BINDING_NAME_" .. name], "with a name to show: " .. name)
 	end
 	table.sort(names)
-	eq(table.concat(names, " | "), "CLICK FreeControlPageNext:LeftButton | CLICK FreeControlPagePrev:LeftButton", "exactly the two page buttons")
+	eq(table.concat(names, " | "), "CLICK FreeControlPageHold2:LeftButton | CLICK FreeControlPageHold3:LeftButton | CLICK FreeControlPageNext:LeftButton | CLICK FreeControlPagePrev:LeftButton", "two holds and two arrows")
 	eq(GetBindingName(ns.Bindings.PAGE_COMMANDS.next), "FreeControl: next page", "named")
 	eq(GetBindingName(ns.Bindings.PAGE_COMMANDS.prev), "FreeControl: previous page", "both of them")
 end)
@@ -1287,14 +1288,14 @@ end)
 test("a Y that was an action slot becomes the mouse button, and what was in the slot is kept", function()
 	local roles = { unpack(OLD_ROLES) }
 	roles[6] = "action"
-	M.actions[262] = { texture = "icon" } -- the slot Y borrows on page 1
+	FreeControlFaces = { ["F1-6"] = { kind = "spell", id = 635 } }
 	Load(OldSetup({ roles = roles }))
 	eq(ns.db.roles[6], "cmd:FREECONTROL_TOGGLECURSOR", "Y is the mouse button")
 	truthy(Printed("It was an action slot before, and what was in it is still there: to put that back, click Y on the bar%."), "told")
 	eq(#M.picked + #M.placed, 0, "nothing was moved out of the slot")
 	ns.db.roles[6] = "action"
 	ns.RequestRefresh()
-	eq(ns.Buttons:GetSlot(0, 6), 262, "switched back, it shows the same slot")
+	eq(ns.Buttons:GetSlot(0, 6), "F1-6", "switched back, it shows the same slot")
 	eq(M.frames.FreeControlButton0_6.fc.hasAction, true, "with its action")
 end)
 
@@ -2692,23 +2693,24 @@ test("switched off, a button bound to a page arrow does nothing", function()
 	ShowsPage(2, "on again, it works again")
 end)
 
-test("a face button made a slot borrows from another page on every page, and no page shows a slot twice", function()
-	Load({ roles = { "action", "action", "action", "action", "action", "cmd:FREECONTROL_TOGGLECURSOR", "action", "cmd:JUMP" }, mouseStep = 2 })
-	local borrowed = { "261 - 263 -", "205 - 207 -", "233 - 235 -" } -- from the page before: 3, 1, 2
+test("all 96 slots are independent across pages, including the four no-trigger face buttons", function()
+	Load({ roles = { "action", "action", "action", "action", "action", "action", "action", "action" }, mouseStep = 2 })
+	local seen = {}
 	for page = 1, 3 do
-		eq(Slots(0), PAGE[page][0]:sub(1, 15) .. " " .. borrowed[page], "page " .. page .. ": the D-pad is the page's own, the face slots are borrowed")
-		local seen = {}
 		for set = 0, 3 do
 			for index = 1, 8 do
 				local slot = ns.Buttons:GetSlot(set, index)
-				if slot then
-					eq(seen[slot], nil, ("page %d shows slot %d once"):format(page, slot))
-					seen[slot] = true
-				end
+				truthy(slot, "all buttons have a slot")
+				eq(seen[slot], nil, "page " .. page .. " has exclusive use of " .. slot)
+				seen[slot] = true
+				local proxy = ns.Buttons.proxy[set][index]
+				eq(proxy:GetAttribute("fc-face") or proxy:GetAttribute("action"), slot, "secure key matches the display")
 			end
 		end
 		M.MouseClick(M.frames.FreeControlPageNext)
 	end
+	for slot = 181, 264 do truthy(seen[slot], "all 84 native slots are still present") end
+	for slot = 265, 304 do eq(seen[slot], nil, "no stance slot used") end
 end)
 
 test("turning the page keeps the range checks in step: one for each slot on show, none left behind", function()
@@ -3277,7 +3279,7 @@ test("the list of jobs: the pages, the mouse pointer, the game's common commands
 	rows["Paddle 2"]:GetScript("OnClick")(rows["Paddle 2"])
 	local labels = {}
 	for index, item in ipairs(menus.last.items) do labels[index] = item.text end
-	eq(table.concat(labels, " | "), "Nothing | FreeControl: next page | FreeControl: previous page | Interact (loot, talk, use) | Jump | Cancel / game menu | Target nearest enemy | Target previous enemy | Target nearest friend | Target yourself | Start attacking | Auto-run | Mouse pointer on / off | World map | Bags | Stance or form: Stealth | Target your target's target | Target party member 1 | Target party member 2 | Target party member 3 | Target party member 4 | Ping (hold for the wheel) | Character | Spellbook | Talents | Quest log | Friends and guild | Dismount | Sit or stand | Target next party member | Target previous party member | Target first party member | Target last party member | Invite target | Ask to join target's group | Leave party | Accept group invite or request | Target's menu (inspect, mark, ...) | Loot roll: Need | Loot roll: Greed | Loot roll: Pass | Back to the no-trigger set | Something else...", "in this order, with the character's own stances among them")
+	eq(table.concat(labels, " | "), "Nothing | FreeControl: next page | FreeControl: previous page | FreeControl: hold for page 2 | FreeControl: hold for page 3 | Interact (loot, talk, use) | Jump | Cancel / game menu | Target nearest enemy | Target previous enemy | Target nearest friend | Target yourself | Start attacking | Auto-run | Mouse pointer on / off | World map | Bags | Stance or form: Stealth | Target your target's target | Target party member 1 | Target party member 2 | Target party member 3 | Target party member 4 | Ping (hold for the wheel) | Character | Spellbook | Talents | Quest log | Friends and guild | Dismount | Sit or stand | Target next party member | Target previous party member | Target first party member | Target last party member | Invite target | Ask to join target's group | Leave party | Accept group invite or request | Target's menu (inspect, mark, ...) | Loot roll: Need | Loot roll: Greed | Loot roll: Pass | Back to the no-trigger set | Something else...", "in this order, with the character's own stances among them")
 	eq(menus.last.items[#menus.last.items].plain, true, "the last is something to do, not a job to have")
 	Pick(menus.last, "Mouse pointer on / off")
 	eq(M.userBindings.PADPADDLE2, "CLICK FreeControlMouse:LeftButton", "the mouse button can go on any button")
@@ -3519,7 +3521,7 @@ test("without the menu system a row steps through the jobs, and never onto the w
 	local rows = ButtonRows()
 	local row = rows.RB
 	local seen = {}
-	for _ = 1, 30 do
+	for _ = 1, #ns.Layout.COMMANDS + #ns.Layout.MORE_JOBS + #ns.Layout.OWN_JOBS + 2 do
 		row:GetScript("OnClick")(row)
 		seen[#seen + 1] = M.userBindings.PADRSHOULDER or "-"
 	end
@@ -4026,7 +4028,7 @@ test("the menu of a no-trigger button offers the character's own stances and for
 	for index, item in ipairs(menus.last.items) do labels[index] = item.text end
 	local list = table.concat(labels, " | ")
 	truthy(list:find("Bags | Stance or form: Battle Stance | Stance or form: Defensive Stance | Stance or form: Berserker Stance | Target your target's target | "), "after the commands: " .. list)
-	truthy(list:find("Sit or stand | Next page | Previous page | Target next party member .* Loot roll: Pass | Back to the no%-trigger set$"), "and after the game's other commands, FreeControl's own jobs: " .. list)
+	truthy(list:find("Sit or stand | Next page | Previous page | Hold for page 2 | Hold for page 3 | Target next party member .* Loot roll: Pass | Back to the no%-trigger set$"), "and after the game's other commands, FreeControl's own jobs: " .. list)
 	Pick(menus.last, "Stance or form: Defensive Stance")
 	eq(ns.db.roles[1], "cmd:SHAPESHIFTBUTTON2", "picking one gives the button the game's command for it")
 	eq(Binding("PADDLEFT"), "cmd:SHAPESHIFTBUTTON2", "bound")
@@ -4384,15 +4386,16 @@ test("with mouse mode switched off its button is an ordinary slot, with an actio
 		slots[page] = slot
 		M.SetCursor({ kind = "spell", spell = 1000 + page })
 		button:GetScript("OnReceiveDrag")(button)
-		eq(M.placed[#M.placed], slot, "page " .. page .. ": what is dropped on it goes there")
+		eq(FreeControlFaces[slot].id, 1000 + page, "page " .. page .. ": what is dropped on it goes there")
 		M.MouseClick(M.frames.FreeControlPageNext)
 	end
-	eq(table.concat(slots, " "), "262 206 234", "kept in the LT + RT slot of the same button on the page before")
+	eq(table.concat(slots, " "), "F1-6 F2-6 F3-6", "independent of every LT + RT slot")
+	eq(#M.placed, 0, "no native actions were overwritten")
 	for page = 1, 3 do
 		eq(button.fc.icon:GetTexture(), "spell " .. (1000 + page), "page " .. page .. " shows its own action")
 		M.used = {}
 		M.Tap("PAD4")
-		eq(Used(), tostring(slots[page]), "and Y casts it")
+		eq(M.direct[page], "spell:" .. (1000 + page), "and Y casts it")
 		M.MouseClick(M.frames.FreeControlPageNext)
 	end
 	eq(M.PointerVisible(), false, "no pointer came out of any of that")
@@ -4401,7 +4404,9 @@ end)
 test("switched on again, the button is the mouse button again and what was on it is kept", function()
 	Load()
 	SlashCmdList.FREECONTROL("mouse off")
-	M.actions[262] = { texture = "kept" }
+	M.SetCursor({ kind = "spell", spell = 635 })
+	local button = ns.Buttons.action[0][6]
+	button:GetScript("OnReceiveDrag")(button)
 	SlashCmdList.FREECONTROL("mouse on")
 	eq(ns.db.mouseMode, true, "on")
 	eq(ns.db.roles[6], "cmd:FREECONTROL_TOGGLECURSOR", "Y is the mouse button")
@@ -4409,7 +4414,7 @@ test("switched on again, the button is the mouse button again and what was on it
 	truthy(ns.Buttons.role[6]:IsShown(), "with its picture on the bar")
 	M.Tap("PAD4")
 	eq(M.PointerVisible(), true, "and it brings the pointer out")
-	eq(M.actions[262].texture, "kept", "the action that was on the slot is still in it")
+	eq(FreeControlFaces["F1-6"].id, 635, "the action that was on the slot is still in it")
 end)
 
 test("the mouse button on another button is remembered there, and one given another job since is left alone", function()
@@ -4504,7 +4509,7 @@ test("mouse mode has a tick box on the main page and on its own, and they are on
 	eq(ns.db.roles[6], "cmd:FREECONTROL_TOGGLECURSOR", "ticked on the main page: the mouse button is back")
 	eq(own:GetChecked(), true, "and the other box follows")
 	main:GetScript("OnEnter")(main)
-	truthy(GameTooltip.lines[2]:find("Untick it and that button is an ordinary action slot instead: on each page it holds whatever you drop on it"), "the tip says what unticking does")
+	truthy(GameTooltip.lines[2]:find("Untick it and that button is an ordinary action slot instead: each page has its own action"), "the tip says what unticking does")
 end)
 
 test("every control on the Mouse mode page has a tooltip", function()
@@ -4538,17 +4543,193 @@ test("a setup from before 1.3 with mouse mode off is not given a mouse button", 
 	eq(ns.db.mouseStep, 2, "the step is not left for a later login to take")
 end)
 
-test("a no-trigger face slot has an action of its own on each of the three pages", function()
-	Load({ roles = { "action", "action", "action", "action", "action", "action", "action", "action" }, mouseStep = 2 })
-	local seen = {}
-	for page = 1, 3 do
-		for index = 5, 8 do
-			local slot = ns.Buttons:GetSlot(0, index)
-			eq(seen[slot], nil, ("page %d, face button %d: a slot no other page uses for a face button"):format(page, index))
-			seen[slot] = true
-		end
-		M.MouseClick(M.frames.FreeControlPageNext)
+test("a held page is immediate, never saved, and always returns to one even from a manual page", function()
+	local menus = UseMenus()
+	Load({ page = 3, showPager = false })
+	local rows = ButtonRows()
+	for page, name in ipairs({ "LB", "RB" }) do
+		rows[name]:GetScript("OnClick")(rows[name])
+		Pick(menus.last, "FreeControl: hold for page " .. (page + 1))
 	end
+	eq(M.cvars.GamePadEmulateCtrl, "none", "LB must report both down and up")
+	ns.Options.Bind("PADPADDLE1", ns.Bindings.PAGE_COMMANDS.prev)
+	M.EnterCombat()
+	M.KeyDown("PADLSHOULDER")
+	eq(ns.Layout.GetPage(), 2)
+	eq(ns.db.page, 1, "a reload while holding goes to page one")
+	eq(KeySlots(2), PAGE[2][2])
+	M.KeyDown("PADRTRIGGER")
+	M.Tap("PAD4")
+	M.KeyDown("PADRSHOULDER")
+	M.Tap("PAD4")
+	M.KeyUp("PADLSHOULDER")
+	eq(PageNumber(), 3, "releasing the older hold leaves the newer one up")
+	M.Tap("PADPADDLE1")
+	eq(PageNumber(), 3, "a turn cannot override a hold")
+	M.KeyUp("PADRSHOULDER")
+	M.Tap("PAD4")
+	eq(Used(), "226,254,198", "right trigger stays active across pages 2, 3, 1")
+	M.KeyUp("PADRTRIGGER")
+	M.KeyDown("PADRSHOULDER")
+	M.KeyDown("PADLSHOULDER")
+	M.KeyUp("PADLSHOULDER")
+	eq(PageNumber(), 3, "the older hold is restored")
+	M.KeyUp("PADRSHOULDER")
+	ShowsPage(1, "both released")
+	M.LeaveCombat()
+end)
+
+test("a page hold is harmless without paging and a stale release cannot change a new selection", function()
+	Load({ page = 2, pages = false })
+	local key = "PADRSHOULDER"
+	ns.Options.Bind(key, ns.Bindings.PAGE_COMMANDS.hold3)
+	M.Tap(key)
+	eq(PageNumber(), 2, "single selected page")
+	SlashCmdList.FREECONTROL("pages on")
+	M.KeyDown(key)
+	eq(PageNumber(), 3)
+	SlashCmdList.FREECONTROL("off")
+	SlashCmdList.FREECONTROL("on")
+	SlashCmdList.FREECONTROL("page 2")
+	M.KeyUp(key)
+	eq(PageNumber(), 2)
+	SlashCmdList.FREECONTROL("slots bars")
+	M.Tap(key)
+	eq(PageNumber(), 1)
+	eq(ns.db.page, 2, "regular bars did not overwrite the controller page")
+end)
+
+test("a page hold on a trigger set and a combination keys back to the current stance", function()
+	Load({ stanceSet = "rt", layerRoles = { [1] = { [5] = "cmd:FREECONTROL_HOLDPAGE2" } } })
+	ns.Options.Bind("CTRL-PADDUP", ns.Bindings.PAGE_COMMANDS.hold3)
+	M.EnterCombat()
+	M.KeyDown("PADLTRIGGER")
+	M.KeyDown("PAD3")
+	M.KeyUp("PADLTRIGGER")
+	eq(PageNumber(), 2)
+	M.KeyDown("PADLSHOULDER")
+	M.KeyDown("PADDUP")
+	eq(PageNumber(), 3)
+	M.KeyUp("PADLSHOULDER")
+	M.KeyUp("PADDUP")
+	eq(PageNumber(), 2)
+	M.bonusbar = 1
+	M.RunDrivers()
+	M.KeyUp("PAD3")
+	eq(PageNumber(), 1)
+	eq(ns.Buttons:GetSlot(2, 1), 265, "current stance, not the last page's slot")
+end)
+
+test("Y keeps a spell, item and macro independent of LT + RT and of each other while paging in combat", function()
+	for _, slot in ipairs({ 206, 234, 262 }) do M.actions[slot] = { texture = "bottom", spell = slot } end
+	Load({ mouseMode = false })
+	local button, key = ns.Buttons.action[0][6], ns.Buttons.proxy[0][6]
+	local function Drop(cursor)
+		M.SetCursor(cursor)
+		button:GetScript("OnReceiveDrag")(button)
+	end
+	Drop({ kind = "spell", id = 5, spell = 635 })
+	ns.Options.Bind("PADLSHOULDER", ns.Bindings.PAGE_COMMANDS.hold2)
+	ns.Options.Bind("PADRSHOULDER", ns.Bindings.PAGE_COMMANDS.hold3)
+	M.KeyDown("PADLSHOULDER")
+	eq(button.fc.hasAction, false, "page 2 is not prefilled with the spell from 206")
+	Drop({ kind = "item", id = 118 })
+	eq(PageNumber(), 2, "editing a held page does not reset it")
+	eq(button.fc.icon:GetTexture(), "item 118")
+	eq(button.fc.count:GetText(), 5)
+	M.KeyUp("PADLSHOULDER")
+	M.KeyDown("PADRSHOULDER")
+	eq(button.fc.hasAction, false, "page 3 does not mirror 234")
+	Drop({ kind = "macro", id = 7 })
+	eq(key:GetAttribute("macro"), "Heal")
+	M.KeyUp("PADRSHOULDER")
+	M.EnterCombat()
+	M.Tap("PAD4")
+	M.KeyDown("PADLSHOULDER")
+	eq(key:GetAttribute("spell"), nil)
+	M.Fire("BAG_UPDATE_COOLDOWN")
+	M.Tap("PAD4")
+	M.KeyUp("PADLSHOULDER")
+	M.KeyDown("PADRSHOULDER")
+	eq(button:GetAttribute("item"), nil)
+	M.MouseClick(button)
+	M.KeyUp("PADRSHOULDER")
+	eq(table.concat(M.direct, ","), "spell:635,item:item:118,macro:Heal")
+	M.KeyDown("PADLTRIGGER")
+	M.KeyDown("PADRTRIGGER")
+	M.Tap("PAD4")
+	eq(Used(), "206", "the old bottom slot still casts normally")
+	for _, slot in ipairs({ 206, 234, 262 }) do eq(M.actions[slot].spell, slot) end
+	eq(#M.placed, 0)
+	eq(#M.picked, 0)
+end)
+
+test("independent slots support swapping, locked dragging, combat protection and switching slot sources", function()
+	FreeControlFaces = { ["F1-6"] = { kind = "item", id = 118 }, ["F2-6"] = { kind = "macrotext", id = "invalid" } }
+	Load({ mouseMode = false })
+	eq(FreeControlFaces["F2-6"], nil)
+	local button = ns.Buttons.action[0][6]
+	local take = button:GetScript("OnDragStart")
+	local drop = button:GetScript("OnReceiveDrag")
+	M.SetCursor({ kind = "spell", spell = 635 })
+	drop(button)
+	eq(M.cursor.id, 118, "displaced item goes back on the cursor")
+	ClearCursor()
+	M.lockActionBars = true
+	take(button)
+	eq(GetCursorInfo(), nil)
+	M.pickupModifier = true
+	M.EnterCombat()
+	take(button)
+	eq(GetCursorInfo(), nil)
+	M.SetCursor({ kind = "macro", id = 7 })
+	drop(button)
+	eq(button:GetAttribute("spell"), 635)
+	ClearCursor()
+	M.LeaveCombat()
+	SlashCmdList.FREECONTROL("slots bars")
+	eq(button:GetAttribute("spell"), nil)
+	M.Tap("PAD4")
+	eq(Used(), "42")
+	SlashCmdList.FREECONTROL("slots gamepad")
+	eq(button:GetAttribute("action"), nil)
+	eq(button:GetAttribute("spell"), 635)
+	take(button)
+	eq(M.cursor.spell, 635)
+	eq(ns.Buttons.proxy[0][6]:GetAttribute("type"), nil)
+	eq(button.fc.hasAction, false)
+end)
+
+test("clicking a face slot while carrying a spell places it instead of casting the old action", function()
+	FreeControlFaces = { ["F1-6"] = { kind = "spell", id = 635 } }
+	Load({ mouseMode = false })
+	local button = ns.Buttons.action[0][6]
+	M.SetCursor({ kind = "spell", spell = 853 })
+	M.MouseClick(button)
+	eq(M.cursor.spell, 635, "the old spell is on the cursor")
+	eq(#M.direct, 0)
+	ClearCursor()
+	M.MouseClick(button)
+	eq(M.direct[1], "spell:853")
+	M.SetCursor({ kind = "unsupported" })
+	M.MouseClick(button)
+	eq(GetCursorInfo(), "unsupported")
+	eq(button:GetAttribute("type"), "spell", "an invalid drop did not deactivate the button")
+	eq(button:GetAttribute("spell"), 853)
+end)
+
+test("a new rank upgrades a hidden page's face action without touching a game slot", function()
+	FreeControlFaces = { ["F3-6"] = { kind = "spell", id = 635 } }
+	M.book = { { name = "Holy Light", spell = 635 } }
+	Load({ mouseMode = false })
+	M.Advance(0.1)
+	M.book[1].low = true
+	M.book[2] = { name = "Holy Light", spell = 639 }
+	M.Fire("SPELLS_CHANGED")
+	M.Advance(0.1)
+	M.MouseClick(M.frames.FreeControlPagePrev)
+	eq(ns.Buttons.proxy[0][6]:GetAttribute("spell"), 639)
+	eq(#M.placed, 0)
 end)
 
 test("the Mouse mode page follows what is typed in chat while it is the only page open", function()
@@ -4676,7 +4857,7 @@ test("with the regular action bars as the slots, the page settings say they chan
 	eq(mouse:find("LT %+ RT"), nil, "that borrows from nowhere")
 	SlashCmdList.FREECONTROL("slots gamepad")
 	eq(Tip(TickBox(panel, "Pages")):find("changes nothing"), nil, "on the controller's slots the page settings say no such thing")
-	truthy(Tip(TickBox(panel, "Mouse mode")):find("It keeps that in the LT %+ RT slot of the same button on the page before"), "and the mouse mode tip says where the slot keeps its action")
+	truthy(Tip(TickBox(panel, "Mouse mode")):find("separately for each character"), "and the mouse mode tip says where the slot keeps its action")
 	SlashCmdList.FREECONTROL("slots bars")
 	SlashCmdList.FREECONTROL("mouse off")
 	eq(ns.Buttons:GetSlot(0, 6), 42, "the slot itself is the sixth of the Bottom Left bar's own")
@@ -5792,13 +5973,17 @@ test("every job a button on the bar can have has a picture of its own to wear", 
 			seen = seen + 1
 		end
 	end
-	eq(seen, 12 + 13 + 15, "the game's twelve, thirteen more of the game's, and FreeControl's fifteen")
+	eq(seen, 12 + 13 + 17, "the game's twelve, thirteen more of the game's, and FreeControl's seventeen")
 end)
 
-test("the game's Key Bindings screen still lists the two page arrows and nothing else of FreeControl's", function()
+test("the game's Key Bindings screen lists each page job under its real binding name", function()
+	Load()
 	local names = {}
 	for name in ReadFile("FreeControl/Bindings.xml"):gmatch('<Binding name="([^"]+)"') do names[#names + 1] = name end
-	eq(table.concat(names, " | "), "CLICK FreeControlPageNext:LeftButton | CLICK FreeControlPagePrev:LeftButton", "the new jobs are offered on FreeControl's own pages, not listed there")
+	for i, job in ipairs(ns.Layout.PAGE_JOBS) do
+		eq(names[i], ns.Bindings.OWN_COMMANDS[job[1]], "same binding on and off the bar")
+		eq(GetBindingName(names[i]), "FreeControl: " .. job[2]:lower(), "label")
+	end
 end)
 
 ---------------------------------------------------------------------------

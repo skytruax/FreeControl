@@ -515,7 +515,7 @@ local function addHandlerMethods(frame)
 end
 
 ---------------------------------------------------------------------------
--- Secure action buttons (port of Blizzard's SecureActionButton_OnClick, type "action" only)
+-- Secure action buttons (port of Blizzard's SecureActionButton_OnClick)
 ---------------------------------------------------------------------------
 -- An ability's own cooldown begins, and the client announces it. Which events it raises for
 -- which kind of cooldown is not something this model knows, so a test can narrow
@@ -549,6 +549,7 @@ function UseAction(slot, unit, button)
 	end
 end
 
+M.direct = {}
 function SecureActionButton_OnClick(self, inputButton, down, isKeyPress, isSecureAction)
 	local isSecureMousePress = not isKeyPress and isSecureAction
 	local pressAndHoldAction = self:GetAttribute("pressAndHoldAction")
@@ -560,7 +561,13 @@ function SecureActionButton_OnClick(self, inputButton, down, isKeyPress, isSecur
 	local clickAction = (down and useOnKeyDown) or (not down and not useOnKeyDown)
 	if clickAction then
 		local kind = self:GetAttribute("type")
-		if kind == "target" then
+		if not kind then
+			return false
+		elseif kind == "spell" or kind == "item" or (kind == "macro" and self:GetAttribute("macro")) then
+			assert(not M.combat or not insecure(), "insecure cast in combat")
+			M.direct[#M.direct + 1] = kind .. ":" .. assert(self:GetAttribute(kind))
+			return true
+		elseif kind == "target" then
 			-- SECURE_ACTIONS.target: a button with no unit targets nothing.
 			local unit = self:GetAttribute("unit")
 			if unit then M.targeted[#M.targeted + 1] = unit end
@@ -1136,6 +1143,16 @@ local function CooldownInfo(action)
 end
 
 C_Spell = {
+	GetSpellTexture = function(id) return "spell " .. id end,
+	GetSpellDisplayCount = function() return "" end,
+	IsSpellUsable = function() return true, false end,
+	IsSpellInRange = function() return true end,
+	IsCurrentSpell = function() return false end,
+	GetSpellCooldownDuration = function(id)
+		for _, a in pairs(M.actions) do
+			if a.spell == id and a.cooldown then return NewDuration(unpack(a.cooldown)) end
+		end
+	end,
 	-- Nothing at all for a spell the client does not know.
 	GetSpellCooldown = function(spellID)
 		for _, action in pairs(M.actions) do
@@ -1164,6 +1181,15 @@ local QUALITY_COLORS = {
 	[0] = { 0.62, 0.62, 0.62 }, { 1, 1, 1 }, { 0.12, 1, 0 }, { 0, 0.44, 0.87 }, { 0.64, 0.21, 0.93 }, { 1, 0.5, 0 },
 }
 C_Item = {
+	GetItemIconByID = function(id) return "item " .. id end,
+	GetItemCount = function() return 5 end,
+	IsUsableItem = function() return true, false end,
+	IsItemInRange = function() return true end,
+	IsEquippedItem = function() return false end,
+	GetItemCooldown = function()
+		if restricted() then return Seal(1), Seal(10), true end
+		return 1, 10, true
+	end,
 	-- Nothing for an item the client has not loaded yet; GET_ITEM_INFO_RECEIVED follows when it has.
 	GetItemQualityByID = function(item)
 		if IsSealed(item) and insecure() then
@@ -1258,9 +1284,16 @@ function PlaceAction(slot)
 end
 function ClearCursor() setCursor(nil) end
 function GetCursorInfo()
-	if type(M.cursor) == "table" then return M.cursor.kind, nil, nil, M.cursor.spell end
+	if type(M.cursor) == "table" then return M.cursor.kind, M.cursor.id, nil, M.cursor.spell end
 	return M.cursor
 end
+function C_Spell.PickupSpell(id) setCursor({ kind = "spell", spell = id }) end
+function C_Item.PickupItem(id) setCursor({ kind = "item", id = id }) end
+function PickupMacro(index) setCursor({ kind = "macro", id = index }) end
+function GetMacroIndexByName(name) return name == "Heal" and 7 or 0 end
+function GetMacroInfo(id) if id == 7 or id == "Heal" then return "Heal", 123 end end
+function GetMacroSpell(name) if name == "Heal" then return 635 end end
+function GetMacroItem() end
 
 -- The spell book. One skill line holds everything in M.book.
 C_SpellBook = {
@@ -1513,6 +1546,8 @@ end
 function GameTooltip:SetText(text) self.lines = { tooltipText("SetText", text) } end
 function GameTooltip:AddLine(text) self.lines[#self.lines + 1] = tooltipText("AddLine", text) end
 function GameTooltip:SetAction(slot) self.lines = { "action " .. slot }; return M.actions[slot] ~= nil end
+function GameTooltip:SetSpellByID(id) self.lines = { "spell " .. id } end
+function GameTooltip:SetItemByID(id) self.lines = { "item " .. id } end
 function GameTooltip:Show() self.shown = true end
 function GameTooltip:Hide() self.shown = false; self.owner = nil end
 function GameTooltip_SetDefaultAnchor(tooltip, owner) tooltip:SetOwner(owner) end

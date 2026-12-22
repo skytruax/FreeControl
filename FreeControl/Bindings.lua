@@ -232,7 +232,7 @@ local MOUSE_ONCLICK = [=[
 --   fc-keep-<stance>-<set>-<i> the slot the button shows in that stance (0: in none) instead of
 --                              its own there: one that holds a stance or form the player put on
 --                              the button elsewhere, where this stance has nothing of its own
--- The pictures follow the "action" attribute by themselves (Buttons.lua). Nothing here asks the
+-- The pictures follow "action" (native) or "fc-face" (per character). Nothing here asks the
 -- game anything: what is in a slot is looked at by ordinary code, out of combat, which hands
 -- over the answer as fc-keep.
 local ASSIGN = [=[
@@ -254,10 +254,31 @@ local ASSIGN = [=[
 				slot = self:GetAttribute("fc-slot-" .. page .. "-" .. id)
 			end
 			local button = self:GetFrameRef("fc-button-" .. id)
+			local key = self:GetFrameRef("fc-key-" .. id)
+			if set == 0 and i > 4 then
+				local face = type(slot) == "string" and slot or nil
+				local kind = "action"
+				if face then
+					slot = nil
+					kind = self:GetAttribute("fc-type-" .. face)
+				end
+				for n = 1, 2 do
+					local frame = n == 1 and button or key
+					local old = frame:GetAttribute("type")
+					if old ~= kind then
+						if old then frame:SetAttribute(old, nil) end
+						frame:SetAttribute("type", kind)
+					end
+					if face and kind then
+						local value = self:GetAttribute("fc-value-" .. face)
+						if frame:GetAttribute(kind) ~= value then frame:SetAttribute(kind, value) end
+					end
+					if frame:GetAttribute("fc-face") ~= face then frame:SetAttribute("fc-face", face) end
+				end
+			end
 			if button:GetAttribute("action") ~= slot then
 				button:SetAttribute("action", slot)
 			end
-			local key = self:GetFrameRef("fc-key-" .. id)
 			if key:GetAttribute("action") ~= slot then
 				key:SetAttribute("action", slot)
 			end
@@ -277,7 +298,7 @@ local PAGE_ONCLICK = [=[
 	end
 	local header = self:GetFrameRef("fc-header")
 	local pages = header:GetAttribute("fc-pages") or 1
-	if pages < 2 or not header:GetAttribute("fc-enabled") then
+	if pages < 2 or not header:GetAttribute("fc-enabled") or header:GetAttribute("fc-held-page") then
 		return
 	end
 	local page = (header:GetAttribute("fc-page") or 1) + self:GetAttribute("fc-step")
@@ -290,21 +311,45 @@ local PAGE_ONCLICK = [=[
 	header:RunAttribute("fc-assign")
 ]=]
 
--- What the two page buttons are called in the Key Bindings screen (Bindings.xml lists them).
-Bindings.PAGE_COMMANDS = {
-	next = "CLICK FreeControlPageNext:LeftButton",
-	prev = "CLICK FreeControlPagePrev:LeftButton",
-}
+-- Last press wins. Releasing either button leaves the other one up if it is still held.
+-- Ignore stray releases (including one after disabling and re-enabling the bar).
+local HOLD_PAGE_ONCLICK = [=[
+	local header = self:GetFrameRef("fc-header")
+	local page = self:GetAttribute("fc-hold")
+	if not header:GetAttribute("fc-enabled") or page > (header:GetAttribute("fc-pages") or 1) then
+		return
+	end
+	local flag = "fc-held-" .. page
+	if down then
+		if header:GetAttribute(flag) then return end
+		header:SetAttribute(flag, 1)
+	else
+		if not header:GetAttribute(flag) then return end
+		header:SetAttribute(flag, nil)
+		local other = page == 2 and 3 or 2
+		page = header:GetAttribute("fc-held-" .. other) and other or nil
+	end
+	header:SetAttribute("fc-held-page", page)
+	header:SetAttribute("fc-page", page or 1)
+	header:RunAttribute("fc-assign")
+]=]
+
+function Bindings:ClearPageHolds()
+	self.header:SetAttribute("fc-held-2", nil)
+	self.header:SetAttribute("fc-held-3", nil)
+	self.header:SetAttribute("fc-held-page", nil)
+end
+
+-- What the page buttons are called in the Key Bindings screen (Bindings.xml lists them).
+Bindings.PAGE_COMMANDS = {}
 -- The mouse button as a binding of the player's own, for a button other than the eight on the
 -- bar; not listed in the Key Bindings screen, offered on the Other buttons page.
 Bindings.MOUSE_COMMAND = "CLICK FreeControlMouse:LeftButton"
 _G["BINDING_NAME_" .. Bindings.MOUSE_COMMAND] = "FreeControl: mouse pointer on / off"
-_G["BINDING_NAME_" .. Bindings.PAGE_COMMANDS.next] = "FreeControl: next page"
-_G["BINDING_NAME_" .. Bindings.PAGE_COMMANDS.prev] = "FreeControl: previous page"
 
 -- FreeControl's own jobs (Layout.OWN_JOBS) as key bindings of the player's own, for a bumper, a
 -- paddle or a combination: [the name a role is saved under] = the click on the job's button.
--- The two page arrows are among them, under the names the Key Bindings screen lists them by.
+-- The page jobs are among them, under the names the Key Bindings screen lists them by.
 -- The rest are in no list of the game's: the Other buttons page offers them.
 Bindings.OWN_COMMANDS = {}
 local IS_OWN_COMMAND = { [Bindings.MOUSE_COMMAND] = true }
@@ -313,6 +358,9 @@ for _, job in ipairs(Layout.OWN_JOBS) do
 	Bindings.OWN_COMMANDS[job[1]] = command
 	IS_OWN_COMMAND[command] = true
 	_G["BINDING_NAME_" .. command] = "FreeControl: " .. job[2]:lower()
+end
+for _, job in ipairs(Layout.PAGE_JOBS) do
+	Bindings.PAGE_COMMANDS[job[5]] = Bindings.OWN_COMMANDS[job[1]]
 end
 
 -- True for a command that clicks one of FreeControl's own buttons.
@@ -483,6 +531,15 @@ function Bindings:Create()
 		button:SetFrameRef("fc-header", header)
 		button:SetAttribute("_onclick", PAGE_ONCLICK)
 		self.pageButtons[step] = button
+	end
+	for _, job in ipairs(Layout.PAGE_JOBS) do
+		if job[6] then
+			local hold = CreateFrame("Button", job[4], header, "SecureHandlerClickTemplate")
+			hold:RegisterForClicks("AnyDown", "AnyUp")
+			hold:SetFrameRef("fc-header", header)
+			hold:SetAttribute("fc-hold", job[6])
+			hold:SetAttribute("_onclick", HOLD_PAGE_ONCLICK)
+		end
 	end
 
 	self.triggers = {}
@@ -689,6 +746,7 @@ end
 -- to the mouse button themselves is one of those, and still goes by the mouse mode setting.
 function Bindings:Clear()
 	local header = self.header
+	self:ClearPageHolds()
 	TellMouseMode(header)
 	header:SetAttribute("fc-enabled", nil)
 	header:SetAttribute("fc-l", nil)

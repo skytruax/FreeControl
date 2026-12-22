@@ -70,6 +70,11 @@ end
 -- drop it on the slot, and let go of the lower rank that comes away on the cursor. Returns what
 -- the slot then says it holds if that is the spell, and nothing if the game did not take it.
 local function Replace(slot, entry)
+	if type(slot) == "string" then
+		FreeControlFaces[slot].id = entry.spell
+		ns.Faces.Refresh(slot)
+		return entry.spell
+	end
 	C_SpellBook.PickupSpellBookItem(entry.index, Enum.SpellBookSpellBank.Player)
 	if GetCursorInfo() ~= "spell" then
 		ClearCursor()
@@ -82,6 +87,20 @@ local function Replace(slot, entry)
 		return spell
 	end
 	return nil
+end
+
+-- Native slots first, followed by the character's FreeControl-only face actions.
+local function Slots(first, last)
+	local slot, face = first - 1, nil
+	return function()
+		if slot < last then
+			slot = slot + 1
+			return slot, GetActionInfo(slot)
+		end
+		local entry
+		face, entry = next(FreeControlFaces, face)
+		if entry then return face, entry.kind, entry.id end
+	end
 end
 
 -- The record for this character: [slot] = the spell that was in it when it was last seen holding
@@ -123,8 +142,7 @@ local function Check(all)
 		record, all = {}, true
 		ns.db.ranks[character] = record
 	end
-	for slot = first, last do
-		local kind, spell = GetActionInfo(slot)
+	for slot, kind, spell in Slots(first, last) do
 		if kind ~= "spell" or ns.IsSealed(spell) then
 			record[slot] = nil
 		else
@@ -224,8 +242,7 @@ function Ranks:Describe()
 	end
 	local newest, older = ReadSpellBook()
 	local names, listed = {}, {}
-	for slot = first, last do
-		local kind, spell = GetActionInfo(slot)
+	for slot, kind, spell in Slots(first, last) do
 		local name = kind == "spell" and not ns.IsSealed(spell) and older[spell]
 		if name and newest[name] and not listed[name] then
 			listed[name] = true

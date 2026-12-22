@@ -187,7 +187,7 @@ local function MouseModeTip()
 	if Layout.GetSlotSource() ~= "gamepad" then
 		return text .. ": it holds whatever you drop on it."
 	end
-	return text .. ": on each page it holds whatever you drop on it. It keeps that in the LT + RT slot of the same button on the page before, the one spare place the game's controller slots have."
+	return text .. ": each page has its own action. FreeControl saves the four no-trigger face slots separately for each character."
 end
 
 -- The explanation of a page setting, which says so while there are no pages for it to act on.
@@ -379,7 +379,7 @@ local function Build(panel)
 	y = Heading(panel, "Slots", left, y - 8)
 	y = Choice(panel, left, y, "Stored in", "Controller-bar slots are the ones Blizzard's Gamepad UI uses, separate from your action bars, so anything you set up there shows up here. Regular action bars uses the Left, Bottom Left, Bottom Right and Right bars instead.", SLOT_SOURCES,
 		function() return ns.db.slotSource end, function(value) Set("slotSource", value) end)
-	y = Check(panel, left, y, "Pages", PageTip("The bar has three pages, each with its own buttons, and the page can be turned: by the selector under the LT + RT set, or by any button you give that job under Other buttons. Untick it to keep the bar on one page, the one picked under Page below. Nothing turns it then."), "pages")
+	y = Check(panel, left, y, "Pages", PageTip("Turn the page with the selector under LT + RT or a button assigned under Other buttons. Hold for page 2 and Hold for page 3 return to page 1 when released. Untick it to keep the bar on one page, the one picked under Page below. Nothing turns it then."), "pages")
 	y = Check(panel, left, y, "Page selector on the bar", PageTip("The small plate under the LT + RT set that shows the page and turns it. Untick it to take it off the bar: the page can still be turned by a button you gave that job."), "showPager")
 	y = Choice(panel, left, y, "Page", PageTip("Which of the three controller-bar pages the bar shows. Each page has its own buttons. With Pages ticked, the selector under the LT + RT set turns the page as well, in a fight too, and so does any button you give that job under Other buttons."), PAGES,
 		function() return ns.db.page end, function(value) Set("page", value) end)
@@ -499,9 +499,11 @@ local function JobChoices(key)
 	local modifier = StandIn(key)
 	local choices = {
 		{ "", modifier and ("Stand in for the %s key"):format(modifier) or "Nothing" },
-		{ ns.Bindings.PAGE_COMMANDS.next, "FreeControl: next page" },
-		{ ns.Bindings.PAGE_COMMANDS.prev, "FreeControl: previous page" },
 	}
+	for _, job in ipairs(Layout.PAGE_JOBS) do
+		local command = ns.Bindings.PAGE_COMMANDS[job[5]]
+		choices[#choices + 1] = { command, GetBindingName(command) }
+	end
 	for _, command in ipairs(Layout.COMMANDS) do
 		if command[1] == Layout.CURSOR_COMMAND then
 			if ns.Mouse:IsEnabled() then
@@ -517,12 +519,10 @@ local function JobChoices(key)
 	for _, job in ipairs(Layout.MORE_JOBS) do
 		choices[#choices + 1] = job
 	end
-	-- FreeControl's own jobs, each a click on its button. (The two page arrows head the list.)
-	for _, job in ipairs(Layout.OWN_JOBS) do
-		local command = ns.Bindings.OWN_COMMANDS[job[1]]
-		if command ~= ns.Bindings.PAGE_COMMANDS.next and command ~= ns.Bindings.PAGE_COMMANDS.prev then
-			choices[#choices + 1] = { command, job[2] }
-		end
+	-- Page jobs already head the list.
+	for i = #Layout.PAGE_JOBS + 1, #Layout.OWN_JOBS do
+		local job = Layout.OWN_JOBS[i]
+		choices[#choices + 1] = { ns.Bindings.OWN_COMMANDS[job[1]], job[2] }
 	end
 	-- A binding made somewhere else is listed too, so the menu always shows what the button does.
 	local current = GetBindingAction(key)
@@ -719,7 +719,7 @@ local function BuildButtons(panel)
 	y = Action(panel, left, y, "Combinations...", "Two or three buttons pressed together can have a job of their own: LB + D-pad Up, or LB + RB + D-pad Right. This opens the page where you pick the buttons to hold and give combinations their jobs.", function()
 		Options:OpenCombos()
 	end, "Buttons together")
-	Action(panel, left, y, "Open Key Bindings", "The game's own Key Bindings screen. Anything can be bound there, to any button: FreeControl's two page buttons are listed under FreeControl.", function()
+	Action(panel, left, y, "Open Key Bindings", "The game's own Key Bindings screen. Page turns and holds are listed under FreeControl.", function()
 		Options:OpenKeyBindings()
 	end, "Key Bindings")
 end
@@ -820,7 +820,7 @@ local function BoundCombos()
 	for index = 1, GetNumBindings() do
 		Add(select(2, GetBinding(index)))
 	end
-	-- FreeControl's own jobs are in no list of the game's, but for the two page arrows.
+	-- Only the page jobs are also in the game's list.
 	Add(GetBindingKey(ns.Bindings.MOUSE_COMMAND))
 	for _, job in ipairs(Layout.OWN_JOBS) do
 		Add(GetBindingKey(ns.Bindings.OWN_COMMANDS[job[1]]))
@@ -1102,8 +1102,10 @@ local function PrintStatus()
 	local _, class = UnitClass("player")
 	ns.Print(("Page %d of %d (pages: %s, page selector: %s). Class: %s. Changes with your stance or form (setting: %s): %s"):format(Layout.GetPage(), Layout.GetStoredPages(),
 		db.pages and "on" or "off", db.showPager and "shown" or "hidden", tostring(class), db.stanceSet, Layout.DescribeStance()))
-	ns.Print(("Page buttons: next page is on %s, previous page on %s."):format(
-		GetBindingKey(ns.Bindings.PAGE_COMMANDS.next) or "no button", GetBindingKey(ns.Bindings.PAGE_COMMANDS.prev) or "no button"))
+	local pageKeys = ns.Bindings.PAGE_COMMANDS
+	ns.Print(("Page buttons: next page is on %s, previous page on %s. Hold for page 2: %s. Hold for page 3: %s."):format(
+		GetBindingKey(pageKeys.next) or "no button", GetBindingKey(pageKeys.prev) or "no button",
+		GetBindingKey(pageKeys.hold2) or "no button", GetBindingKey(pageKeys.hold3) or "no button"))
 	local held = {}
 	for index, modifier in ipairs(HOLD_MODIFIERS) do
 		held[index] = ("%s %s"):format(modifier, ns.CVars:GetCombinationButton(modifier) or "none")

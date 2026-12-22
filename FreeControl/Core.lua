@@ -395,6 +395,10 @@ end
 -- regular action bars as the slots there is only one, and the saved page is kept for later.
 function ns.OnPageShown(page)
 	ns.Bars:OnPageChanged(page)
+	-- A reload or logout with a bumper still down must not leave the temporary page selected.
+	if ns.Bindings.header:GetAttribute("fc-held-page") then
+		page = 1
+	end
 	if ns.Layout.GetPageCount() > 1 and ns.db.page ~= page then
 		ns.db.page = page
 		ns.Options:Sync()

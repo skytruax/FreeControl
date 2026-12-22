@@ -1,8 +1,7 @@
 <Bindings>
-	<!-- The two page buttons in the middle of the bar, so that any button or key can turn the page
-	     (Options > Key Bindings > FreeControl). They are click bindings on secure buttons, which is
-	     what lets them work in a fight; their names are set in Bindings.lua. Everything else the
-	     addon needs it binds itself. -->
+	<!-- Secure page jobs, also available under Options > Key Bindings > FreeControl. -->
 	<Binding name="CLICK FreeControlPageNext:LeftButton" category="FreeControl"/>
 	<Binding name="CLICK FreeControlPagePrev:LeftButton" category="FreeControl"/>
+	<Binding name="CLICK FreeControlPageHold2:LeftButton" category="FreeControl"/>
+	<Binding name="CLICK FreeControlPageHold3:LeftButton" category="FreeControl"/>
 </Bindings>

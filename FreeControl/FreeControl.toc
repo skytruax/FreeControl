@@ -1,17 +1,19 @@
 ## Interface: 16001
 ## Title: FreeControl
 ## Notes: Controller cross hotbar (LT / RT / LT+RT) for the normal interface. Does not use Gamepad UI mode.
-## Version: 1.9.1
+## Version: 1.10.0
 ## Author: Sky Truax
 ## X-License: MIT
 ## X-Website: https://github.com/skytruax/FreeControl
 ## X-Curse-Project-ID: 1800965
 ## IconTexture: Interface\AddOns\FreeControl\Art\Logo
 ## SavedVariables: FreeControlDB
+## SavedVariablesPerCharacter: FreeControlFaces
 
 Core.lua
 Layout.lua
 CVars.lua
+Faces.lua
 Buttons.lua
 Trace.lua
 Bars.lua

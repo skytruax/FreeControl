@@ -172,6 +172,33 @@ test("a button the player bound to an arrow turns the page in a fight", function
 	Clean()
 end)
 
+test("hold either bumper in combat, cast with a trigger and return to page one on release", function()
+	Reset()
+	assertTrue(ns.Options.Bind("PADLSHOULDER", ns.Bindings.PAGE_COMMANDS.hold2))
+	assertTrue(ns.Options.Bind("PADRSHOULDER", ns.Bindings.PAGE_COMMANDS.hold3))
+	A_Admin.SetInCombat(true)
+	SimInput.KeyDown("PADLSHOULDER")
+	assertEquals(2, ns.Layout.GetPage())
+	assertEquals(1, ns.db.page)
+	assertEquals(PAGE[2][1], Slots(1))
+	SimInput.KeyDown("PADLTRIGGER")
+	SimInput.PressKey("PADDLEFT")
+	SimInput.KeyDown("PADRSHOULDER")
+	assertEquals(3, tonumber(ns.Bars.pager.number:GetText()))
+	SimInput.PressKey("PADDLEFT")
+	SimInput.KeyUp("PADRSHOULDER")
+	assertEquals(2, ns.Layout.GetPage())
+	SimInput.KeyUp("PADLSHOULDER")
+	ShowsPage(1)
+	SimInput.PressKey("PADDLEFT")
+	SimInput.KeyUp("PADLTRIGGER")
+	assertTableEquals({ first + 32, first + 60, first + 4 }, used)
+	A_Admin.SetInCombat(false)
+	ns.Options.Bind("PADLSHOULDER", "")
+	ns.Options.Bind("PADRSHOULDER", "")
+	Clean()
+end)
+
 test("turned from the settings in a fight, the page waits for the fight to end", function()
 	Reset()
 	A_Admin.SetInCombat(true)
@@ -480,29 +507,36 @@ test("the page selector can be hidden while a bound button still turns the page,
 	Clean()
 end)
 
-test("with mouse mode switched off its button is a slot with its own action on each page, and on again it is the mouse button", function()
+local directSpells = {}
+hooksecurefunc("CastSpellByID", function(id) directSpells[#directSpells + 1] = tonumber(id) end)
+
+test("Y casts independent spells on the three pages in combat and never borrows an LT + RT action", function()
 	Reset()
 	UseControllerSlots("none")
 	assertEquals("CLICK FreeControlMouse:LeftButton", GetBindingAction("PAD4", true))
+	local spells = { 635, 19740, 853 }
+	for page, id in ipairs(spells) do FreeControlFaces["F" .. page .. "-6"] = { kind = "spell", id = id } end
 	ns.SetMouseMode(false)
 	assertEquals("action", ns.db.roles[6])
 	assertEquals("CLICK FreeControlKey0_6:LeftButton", GetBindingAction("PAD4", true))
 	assertTrue(FreeControlButton0_6:IsShown())
 	assertFalse(ns.Buttons.role[6]:IsShown())
 	assertNil(FreeControlHeader:GetAttribute("fc-mouse-on"))
-	local seen = {}
+	wipe(directSpells)
+	A_Admin.SetInCombat(true)
 	for page = 1, 3 do
-		local slot = ns.Buttons:GetSlot(0, 6)
-		assertNil(seen[slot])
-		seen[slot] = page
-		wipe(used)
+		assertEquals("F" .. page .. "-6", ns.Buttons:GetSlot(0, 6))
+		assertNil(FreeControlKey0_6:GetAttribute("action"))
+		assertEquals("spell", FreeControlKey0_6:GetAttribute("type"))
+		assertEquals(spells[page], FreeControlButton0_6:GetAttribute("spell"))
+		assertEquals(first + (page - 1) * 28 + 25, ns.Buttons:GetSlot(3, 6))
 		SimInput.PressKey("PAD4")
-		assertTableEquals({ slot }, used)
 		Turn(FreeControlPageNext)
 	end
-	assertEquals(1, seen[first + 56 + 25]) -- page 1 keeps it in page 3's LT + RT slot of that button
-	assertEquals(2, seen[first + 25])      -- page 2 in page 1's
-	assertEquals(3, seen[first + 28 + 25]) -- page 3 in page 2's
+	A_Admin.SetInCombat(false)
+	assertTableEquals(spells, directSpells)
+	assertEquals(0, #used)
+	wipe(FreeControlFaces)
 
 	ns.SetMouseMode(true)
 	assertEquals("cmd:FREECONTROL_TOGGLECURSOR", ns.db.roles[6])
@@ -536,7 +570,8 @@ test("mouse mode switched off in a fight: both halves of its button go on workin
 	SimInput.PressKey("PAD4")
 	assertFalse(IsGamePadCursorControlEnabled())
 	assertEquals(leftBefore, GetBindingAction("PADLSTICK", true))
-	assertTableEquals({ ns.Buttons:GetSlot(0, 6) }, used)
+	assertNil(FreeControlKey0_6:GetAttribute("type"))
+	assertEquals(0, #used) -- an empty face slot must not cast action 1 by default
 	assertTrue(ns.SetMouseMode(true))
 	UseRegularBars()
 	Clean()

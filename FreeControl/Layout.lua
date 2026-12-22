@@ -208,13 +208,16 @@ Layout.MORE_JOBS = {
 -- header; a bumper, a paddle or a combination gets it as a key binding of the player's own
 -- ("CLICK <button>:LeftButton"), as the two page arrows always were.
 --
--- All but the page arrows were contributed by apoguita (pull requests 1 to 4), and are here as
+-- All but the page jobs were contributed by apoguita (pull requests 1 to 4), and are here as
 -- he built them unless a comment says otherwise.
 
--- The two arrows of the page selector (Bars.lua makes those buttons).
+-- The selector's two arrows and two momentary page buttons. The fifth field names the key
+-- binding in PAGE_COMMANDS; the sixth is the page to show while held, if any.
 Layout.PAGE_JOBS = {
-	{ "FREECONTROL_NEXTPAGE", "Next page", "Role-PageNext", "FreeControlPageNext" },
-	{ "FREECONTROL_PREVPAGE", "Previous page", "Role-PagePrev", "FreeControlPagePrev" },
+	{ "FREECONTROL_NEXTPAGE", "Next page", "Role-PageNext", "FreeControlPageNext", "next" },
+	{ "FREECONTROL_PREVPAGE", "Previous page", "Role-PagePrev", "FreeControlPagePrev", "prev" },
+	{ "FREECONTROL_HOLDPAGE2", "Hold for page 2", "Role-PageHold2", "FreeControlPageHold2", "hold2", 2 },
+	{ "FREECONTROL_HOLDPAGE3", "Hold for page 3", "Role-PageHold3", "FreeControlPageHold3", "hold3", 3 },
 }
 
 -- Stepping through the party without a button for each member: next and previous from the member
@@ -562,14 +565,9 @@ end
 local function GamepadSlot(first, page, set, index)
 	local unit = set * 8 + index
 	if unit >= 5 and unit <= 8 then
-		-- Blizzard gives the top face buttons no storage, so when the player turns one into an
-		-- action slot (or switches mouse mode off, which makes the mouse button one) it borrows
-		-- the bottom-bar face slot of the page before: page 3's on page 1, page 1's on page 2,
-		-- page 2's on page 3. So such a button has an action of its own on each page, and a page
-		-- never shows one slot on two buttons. Up to 1.6.0 page 2 borrowed page 3's as page 1
-		-- does, and the two pages showed the same action there.
-		local donor = (page + NUM_PAGES - 2) % NUM_PAGES + 1
-		return first + PAGE_SLOTS * (donor - 1) + 24 + (unit - 5)
+		-- These four positions have no Blizzard slots. String IDs belong to Faces.lua, never
+		-- to an action bar API. In particular they do not alias another page or a stance.
+		return "F" .. page .. "-" .. index
 	end
 	local offset = unit - 1
 	if unit > 8 then
@@ -595,8 +593,12 @@ function Layout.GetPageCount()
 	return ns.db.pages and Layout.GetStoredPages() or 1
 end
 
--- The page being shown: the saved one, or the first when the slots in use have no such page.
+-- Only a persistent selection is saved. While a button is down the secure header owns the page.
 function Layout.GetPage()
+	local header = ns.Bindings.header
+	if header and header:GetAttribute("fc-held-page") then
+		return header:GetAttribute("fc-held-page")
+	end
 	local page = ns.db.page
 	return page <= Layout.GetStoredPages() and page or 1
 end

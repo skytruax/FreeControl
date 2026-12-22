@@ -1,5 +1,6 @@
 local _, ns = ...
 local Layout = ns.Layout
+local Faces = ns.Faces
 
 -- The buttons themselves. Every action slot gets two frames:
 --
@@ -101,7 +102,12 @@ local function UpdateUsable(button)
 	if not fc.hasAction then
 		return
 	end
-	local usable, lackingResources = C_ActionBar.IsUsableAction(fc.slot)
+	local usable, lackingResources
+	if fc.face then
+		usable, lackingResources = Faces.Usable(fc)
+	else
+		usable, lackingResources = C_ActionBar.IsUsableAction(fc.slot)
+	end
 	if fc.outOfRange then
 		fc.icon:SetVertexColor(0.9, 0.25, 0.25)
 	elseif usable then
@@ -131,6 +137,7 @@ local function UpdateCooldown(button)
 	if not fc.hasAction then
 		return
 	end
+	if fc.face then return Faces.Cooldown(fc) end
 	local info = C_ActionBar.GetActionCooldown(fc.slot)
 	if info and info.isActive then
 		fc.cooldown:SetCooldownFromDurationObject(C_ActionBar.GetActionCooldownDuration(fc.slot))
@@ -143,14 +150,28 @@ end
 -- passed on to the font string, which accepts a sealed text.
 local function UpdateCount(button)
 	local fc = button.fc
-	if fc.hasAction then
+	if fc.face then
+		if fc.spell then
+			local count = C_Spell.GetSpellDisplayCount(fc.spell)
+			if not ns.IsSealed(count) and (count == "0" or count == 0) then count = "" end
+			fc.count:SetText(count)
+		elseif fc.item then
+			local count = C_Item.GetItemCount(fc.item, false, true)
+			if not ns.IsSealed(count) and count == 1 then count = "" end
+			fc.count:SetText(count)
+		else
+			fc.count:SetText("")
+		end
+	elseif fc.hasAction then
 		fc.count:SetText(C_ActionBar.GetActionDisplayCount(fc.slot))
 	end
 end
 
 local function UpdateState(button)
 	local fc = button.fc
-	if fc.hasAction then
+	if fc.face then
+		button:SetChecked(fc.spell and C_Spell.IsCurrentSpell(fc.spell) or false)
+	elseif fc.hasAction then
 		button:SetChecked(C_ActionBar.IsCurrentAction(fc.slot) or C_ActionBar.IsAutoRepeatAction(fc.slot))
 	else
 		button:SetChecked(false)
@@ -180,7 +201,8 @@ local EQUIPPED_COLOR = { 0.25, 1, 0.3 }
 local function UpdateRing(button)
 	local fc = button.fc
 	fc.ringPending = nil
-	if not (fc.hasAction and C_ActionBar.IsEquippedAction(fc.slot)) then
+	local equipped = fc.slot and fc.hasAction and C_ActionBar.IsEquippedAction(fc.slot)
+	if not (equipped or (fc.face and fc.item and C_Item.IsEquippedItem(fc.item))) then
 		fc.equipped:SetAlpha(0)
 		return
 	end
@@ -204,7 +226,9 @@ local ShowTooltip
 -- the glow. On a client that seals what is in a slot, neither is known while it does.
 local function ReadAction(fc)
 	local item, spell
-	if fc.hasAction then
+	if fc.face then
+		spell, item, fc.faceIcon, fc.faceName = Faces.Read(fc.face)
+	elseif fc.hasAction then
 		local kind, id, subKind = GetActionInfo(fc.slot)
 		if id and not ns.IsSealed(id) then
 			if kind == "item" then
@@ -226,14 +250,19 @@ end
 local function Update(button)
 	local fc = button.fc
 	local slot = fc.slot
-	fc.hasAction = slot ~= nil and C_ActionBar.HasAction(slot)
+	fc.hasAction = (fc.face and FreeControlFaces[fc.face] ~= nil) or (slot ~= nil and C_ActionBar.HasAction(slot))
 	ReadAction(fc)
 	if fc.hasAction then
-		fc.icon:SetTexture(C_ActionBar.GetActionTexture(slot))
+		if fc.face then
+			fc.icon:SetTexture(fc.faceIcon or 134400) -- question mark while an item is loading
+			fc.name:SetText(fc.faceName or "")
+		else
+			fc.icon:SetTexture(C_ActionBar.GetActionTexture(slot))
+			local text = C_ActionBar.UsesActionText(slot) and C_ActionBar.GetActionText(slot)
+			fc.name:SetText(text or "")
+		end
 		ShowIcon(fc, true)
 		fc.cooldown:SetHideCountdownNumbers(not ns.db.cooldownNumbers)
-		local text = C_ActionBar.UsesActionText(slot) and C_ActionBar.GetActionText(slot)
-		fc.name:SetText(text or "")
 		UpdateUsable(button)
 		UpdateCooldown(button)
 		UpdateCount(button)
@@ -438,6 +467,9 @@ end
 
 local function SetSlot(button, slot)
 	local fc = button.fc
+	-- The native slot is always numeric or nil. Face IDs must never reach C_ActionBar.
+	fc.face = button:GetAttribute("fc-face")
+	if fc.face then slot = nil end
 	if fc.slot ~= slot then
 		if fc.slot then
 			bySlot[fc.slot][button] = nil
@@ -452,12 +484,19 @@ local function SetSlot(button, slot)
 	Update(button)
 end
 
--- The "action" attribute is the single source of truth for the slot. The secure header sets it,
+-- The secure header sets "action" or "fc-face" for the slot,
 -- when the page or the stance changes as much as when the settings do, and the picture follows
 -- it from here.
-local function OnAttributeChanged(button, name, value)
-	if name == "action" then
-		SetSlot(button, tonumber(value))
+local function OnAttributeChanged(button, name)
+	if name == "action" or name == "fc-face" then
+		SetSlot(button, tonumber(button:GetAttribute("action")))
+	end
+end
+
+function Buttons:UpdateFace(key)
+	for index = 5, 8 do
+		local button = self.action[0][index]
+		if button.fc.face == key then Update(button) end
 	end
 end
 
@@ -467,7 +506,18 @@ end
 function ShowTooltip(button)
 	local fc = button.fc
 	GameTooltip_SetDefaultAnchor(GameTooltip, button)
-	if fc.hasAction and GameTooltip:SetAction(fc.slot) then
+	if fc.face and fc.hasAction then
+		if fc.spell then
+			GameTooltip:SetSpellByID(fc.spell)
+		elseif fc.item then
+			GameTooltip:SetItemByID(fc.item)
+		else
+			GameTooltip:SetText(fc.faceName)
+		end
+		GameTooltip:AddLine(Layout.GetButtonName(fc.set, fc.index), 0.37, 0.84, 1)
+		GameTooltip:Show()
+		button.UpdateTooltip = ShowTooltip
+	elseif fc.hasAction and GameTooltip:SetAction(fc.slot) then
 		GameTooltip:AddLine(Layout.GetButtonName(fc.set, fc.index), 0.37, 0.84, 1)
 		if OwnSlot(button) ~= fc.slot then
 			GameTooltip:AddLine("A stance or form you put on this button elsewhere. It shows here because this stance has nothing of its own on the button: drop something on it to give it that.", 0.6, 0.6, 0.6, true)
@@ -495,7 +545,7 @@ end
 
 local function OnDragStart(button)
 	local slot = button.fc.slot
-	if not slot or not button.fc.hasAction then
+	if not button.fc.hasAction then
 		return
 	end
 	-- Same rule as the regular action bars: locked bars need the pick-up modifier (Shift by default).
@@ -506,18 +556,26 @@ local function OnDragStart(button)
 		WarnInCombat()
 		return
 	end
-	PickupAction(slot)
+	if button.fc.face then
+		Faces.Take(button.fc.face)
+	else
+		PickupAction(slot)
+	end
 end
 
 local function OnReceiveDrag(button)
-	if not button.fc.slot or not GetCursorInfo() then
+	if not (button.fc.slot or button.fc.face) or not GetCursorInfo() then
 		return
 	end
 	if InCombatLockdown() then
 		WarnInCombat()
 		return
 	end
-	PlaceAction(OwnSlot(button))
+	if button.fc.face then
+		Faces.Drop(button.fc.face)
+	else
+		PlaceAction(OwnSlot(button))
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -764,7 +822,23 @@ local function CreateActionButton(set, index, parent)
 	button:HookScript("OnMouseDown", OnMouseDown)
 	button:HookScript("OnMouseUp", OnMouseUp)
 	button:SetScript("OnReceiveDrag", OnReceiveDrag)
+	-- A native UseAction handles click-to-place itself. A direct spell/item/macro would
+	-- instead fire the old action. Suppress that one click and place it after OnClick.
+	if set == 0 and index > 4 then
+		button:SetScript("PreClick", function(self)
+			if fc.face and not InCombatLockdown() and GetCursorInfo() then
+				fc.placing = true
+				self:SetAttribute("type", nil)
+			end
+		end)
+	end
 	button:SetScript("PostClick", function(self)
+		if fc.placing then
+			fc.placing = nil
+			self:SetAttribute("type", ns.Bindings.header:GetAttribute("fc-type-" .. fc.face))
+			OnReceiveDrag(self)
+			return
+		end
 		UpdateState(self)
 		NoteUse(self)
 	end)
@@ -810,6 +884,8 @@ local function RoleTooltip(widget)
 		GameTooltip:AddLine(Layout.GetCommandInfo(command), 1, 1, 1, true)
 		if command == Layout.CURSOR_COMMAND then
 			GameTooltip:AddLine(("Press it to bring the mouse pointer out, and again to put it away. The right stick moves the pointer; %s."):format(ns.Mouse:DescribeClicks()), 0.8, 0.8, 0.8, true)
+		elseif command == "FREECONTROL_HOLDPAGE2" or command == "FREECONTROL_HOLDPAGE3" then
+			GameTooltip:AddLine("Hold to switch pages. Let go to return to page 1. Requires Pages and controller slots.", 0.8, 0.8, 0.8, true)
 		elseif Layout.GetCommandForm(command) then
 			GameTooltip:AddLine("This button changes to that stance or form on every page and in every stance: nothing on the bar can cover it.", 0.8, 0.8, 0.8, true)
 		end
@@ -971,6 +1047,8 @@ end
 function Buttons:Assign()
 	Layout.Prepare()
 	local header = ns.Bindings.header
+	-- A changed binding may never send the release to the old button.
+	ns.Bindings:ClearPageHolds()
 	local groups = Layout.GetStanceGroups()
 	local stored = Layout.GetStoredPages()
 	for _, set in ipairs(Layout.SETS) do
@@ -980,7 +1058,9 @@ function Buttons:Assign()
 			local isSlot = self:IsActionSlot(set, index)
 			local group = isSlot and Layout.FindStanceGroup(groups, set, index) or nil
 			for page = 1, Layout.NUM_PAGES do
-				header:SetAttribute(("fc-slot-%d-%s"):format(page, id), isSlot and page <= stored and Layout.GetSlot(set, index, page) or nil)
+				local slot = isSlot and page <= stored and Layout.GetSlot(set, index, page) or nil
+				if type(slot) == "string" then Faces.Prepare(header, slot) end
+				header:SetAttribute(("fc-slot-%d-%s"):format(page, id), slot)
 			end
 			header:SetAttribute("fc-store-" .. id, group and group.store or nil)
 			header:SetAttribute("fc-offset-" .. id, group and group.offset + index - 1 or nil)
@@ -1064,7 +1144,7 @@ end
 
 function Buttons:GetSlot(set, index)
 	local button = self.action[set] and self.action[set][index]
-	return button and button.fc.slot
+	return button and (button.fc.face or button.fc.slot)
 end
 
 -- For /fc status: the names of the buttons that are glowing, or "nothing".
@@ -1163,8 +1243,21 @@ end
 -- The game has loaded an item it could not describe before; a ring may be waiting for it.
 ns.On("GET_ITEM_INFO_RECEIVED", function(_, item)
 	for _, button in ipairs(all) do
-		if button.fc.ringPending == item then
+		if button.fc.face and button.fc.item == item and not button.fc.faceIcon then
+			Update(button)
+		elseif button.fc.ringPending == item then
 			UpdateRing(button)
 		end
 	end
 end)
+
+-- These positions have no native slot to send a change event.
+for _, event in ipairs({ "UPDATE_MACROS", "PLAYER_TARGET_CHANGED" }) do
+	ns.On(event, function()
+		if not ns.IsBuilt() then return end
+		for index = 5, 8 do
+			local button = Buttons.action[0][index]
+			if button.fc.face then Update(button) end
+		end
+	end)
+end
