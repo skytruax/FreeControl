@@ -414,13 +414,14 @@ local function EnterCode(keys)
 	end
 end
 local directions = "PADDUP PADDUP PADDDOWN PADDDOWN PADDLEFT PADDRIGHT PADDLEFT PADDRIGHT "
+local arrows = "UP UP DOWN DOWN LEFT RIGHT LEFT RIGHT " -- the same on the keyboard
 
 test("the controller code plays the bundled sound once without taking over actions, cancel or jump", function()
 	local plays = 0
 	PlaySoundFile = function(path, channel)
-		eq(path, "Interface\\AddOns\\FreeControl\\Art\\Feather.wav")
-		truthy(FileExists("FreeControl/Art/Feather.wav"))
-		eq(channel, "SFX")
+		eq(path, "Interface\\AddOns\\FreeControl\\Art\\Feather.ogg")
+		truthy(FileExists("FreeControl/Art/Feather.ogg"))
+		eq(channel, "Master", "the main channel: heard with Sound Effects off too")
 		plays = plays + 1
 		return true
 	end
@@ -466,9 +467,57 @@ test("the controller code follows Nintendo B then A and reports a failed sound",
 	Load({ labelStyle = "nintendo" })
 	PlaySoundFile = function() return false end
 	EnterCode(directions .. "PAD2 PAD1")
-	eq(Printed("Feather%.wav"), false)
+	eq(Printed("Feather%.ogg"), false)
 	EnterCode(directions .. "PAD1 PAD2")
-	truthy(Printed("Could not play Feather%.wav"))
+	truthy(Printed("Could not play Feather%.ogg"))
+end)
+
+test("the controller code can be entered on the keyboard: the arrow keys, then B and A", function()
+	local plays = 0
+	PlaySoundFile = function(path, channel)
+		eq(path, "Interface\\AddOns\\FreeControl\\Art\\Feather.ogg")
+		eq(channel, "Master")
+		plays = plays + 1
+		return true
+	end
+	Load()
+	EnterCode(arrows .. "B")
+	eq(plays, 0, "not before A")
+	EnterCode("A")
+	eq(plays, 1)
+	M.Advance(12)
+	EnterCode(arrows .. "A B")
+	EnterCode(arrows:sub(4) .. "B A")
+	EnterCode(arrows)
+	M.Advance(2.1)
+	EnterCode("B A")
+	eq(plays, 1, "A then B, an Up short or too long a wait is not the code")
+	EnterCode("UP " .. arrows .. "B A")
+	eq(plays, 2, "pressed right it plays again, even with an extra Up")
+	eq(#M.luaErrors, 0)
+end)
+
+test("the controller code takes presses from the controller and the keyboard mixed", function()
+	local plays = 0
+	PlaySoundFile = function() plays = plays + 1; return true end
+	Load({ labelStyle = "nintendo" })
+	EnterCode("PADDUP UP PADDDOWN DOWN LEFT PADDRIGHT PADDLEFT RIGHT B A")
+	eq(plays, 1, "on the keyboard B is B, whatever the controller's layout")
+	M.Advance(12)
+	EnterCode(arrows .. "PAD1 PAD2")
+	eq(plays, 2, "and that layout's own B then A still end it")
+	M.Advance(12)
+	EnterCode(arrows .. "PAD2 PAD1")
+	eq(plays, 2, "its A then B do not")
+	EnterCode(arrows .. "B")
+	M.KeyDown("PADDLEFT")
+	M.KeyDown("A")
+	M.Advance(.05)
+	M.KeyUp("PADDLEFT")
+	M.KeyUp("A")
+	M.Advance(.05)
+	eq(plays, 2, "a key and a button together are not a press of the code")
+	eq(#M.luaErrors, 0)
 end)
 
 test("the controller code stays quiet while Pug Unit Frames plays the tune, and shows when it plays it itself", function()
@@ -492,11 +541,11 @@ test("the controller code does not repeat a failed sound Pug Unit Frames has jus
 		return false
 	end
 	EnterCode(directions .. "PAD2 PAD1")
-	eq(Printed("Feather%.wav"), false)
+	eq(Printed("Feather%.ogg"), false)
 	M.Advance(1)
 	PlaySoundFile = function() return false end
 	EnterCode(directions .. "PAD2 PAD1")
-	truthy(Printed("Could not play Feather%.wav"))
+	truthy(Printed("Could not play Feather%.ogg"))
 	truthy(GetTime() - FeatherTuneFailedAt < 0.5, "it leaves the time of its own report, so Pug Unit Frames does not repeat it either")
 end)
 

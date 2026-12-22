@@ -518,7 +518,7 @@ For matching lettering, use Inter and put LifeCraft in `tools/.font-cache/LifeCr
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 329 scenarios, runs on every push):
+**Mock client** (fast, 331 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
@@ -541,7 +541,7 @@ the classic rules, and one scenario walks every class through every stance setti
 in and out of combat, checking that each button shows and casts the slot the rules give it. It is
 a model, so a pass shows the addon is consistent with that model, not that the game agrees.
 
-**Simulator** (Blizzard's real interface code, 64 tests in three passes):
+**Simulator** (Blizzard's real interface code, 65 tests in three passes):
 
     tools/sim/lab/build-image.sh     # once: fetches the simulator (about 180 MB) and builds its image
     tools/sim/run.sh

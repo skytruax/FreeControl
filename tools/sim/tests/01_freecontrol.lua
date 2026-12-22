@@ -228,11 +228,12 @@ async_test("in combat a held key makes its button look pressed, then it springs 
 	end)
 end)
 
-async_test("the ten controller presses request the bundled sound on the effects channel", function(done)
+-- SimInput dispatches clicks but does not provide physical key state or an audio device, so the
+-- two questions the addon asks the game are answered here: "is this key down" and "play this file".
+local function EntersTheCode(keys, done)
 	Reset()
-	-- SimInput dispatches clicks but does not provide physical key state or an audio device.
+	FeatherTunePlayingUntil = nil -- a tune an earlier test started is over
 	local isDown, play = IsKeyDown, PlaySoundFile
-	local keys = { "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }
 	local current, calls, sound, channel = nil, 0
 	IsKeyDown = function(key) return current == key end
 	PlaySoundFile = function(file, bus)
@@ -245,8 +246,8 @@ async_test("the ten controller presses request the bundled sound on the effects 
 			IsKeyDown, PlaySoundFile = isDown, play
 			done(function()
 				assertEquals(1, calls)
-				assertEquals("Interface\\AddOns\\FreeControl\\Art\\Feather.wav", sound)
-				assertEquals("SFX", channel)
+				assertEquals("Interface\\AddOns\\FreeControl\\Art\\Feather.ogg", sound)
+				assertEquals("Master", channel)
 				NothingRefused()
 			end)
 			return
@@ -257,6 +258,14 @@ async_test("the ten controller presses request the bundled sound on the effects 
 		end)
 	end
 	press(1)
+end
+
+async_test("the ten controller presses request the bundled sound on the main channel", function(done)
+	EntersTheCode({ "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }, done)
+end)
+
+async_test("the same ten presses on the keyboard's arrow keys, B and A request it too", function(done)
+	EntersTheCode({ "UP", "UP", "DOWN", "DOWN", "LEFT", "RIGHT", "LEFT", "RIGHT", "B", "A" }, done)
 end)
 
 test("the cooldown numbers option works", function()

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.10.4
+
+- Fixed: the hidden D-pad tune stayed silent. Its sound now ships as an `.ogg` file, which the game is known to play (it was a `.wav`), and it plays on the main sound channel, so it is heard with Sound Effects switched off too. Sound itself has to be on.
+- New: the same presses can be made on the keyboard, the arrow keys then B and A. Controller and keyboard can be mixed.
+- Close the game completely and start it again after updating. The game only finds a sound file that was there when it started.
+- With Pug Unit Frames installed as well, update it to 0.3.17. It has the same fix, and whichever of the two hears the last press first is the one that plays.
+
 ## v1.10.3
 
 - Pug Unit Frames now has the hidden D-pad tune too. With both addons installed it plays once, not twice: whichever addon hears the last press first plays it and the other stays quiet.

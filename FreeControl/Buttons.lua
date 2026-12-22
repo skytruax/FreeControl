@@ -634,10 +634,16 @@ local function WatchRoleKeys()
 	end
 end
 
--- Listen to the pad without capturing input: even Cancel and Jump keep their normal bindings.
-local sequence = { "PADDUP", "PADDUP", "PADDDOWN", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADDLEFT", "PADDRIGHT", "PAD2", "PAD1" }
-local padKeys = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLTRIGGER", "PADRTRIGGER" }
-for _, key in ipairs(Layout.OTHER_KEYS) do padKeys[#padKeys + 1] = key end
+-- Listen without capturing input: even Cancel and Jump keep their normal bindings. The presses
+-- can be made on the controller, on the keyboard (the arrow keys, then B and A), or on the two mixed.
+local sequence = { "U", "U", "D", "D", "L", "R", "L", "R", "B", "A" } -- Up Up Down Down Left Right Left Right B A
+-- What a key says towards the sequence. A controller button that says nothing is a wrong press.
+-- Of the keyboard only these six keys are looked at.
+local padSays = { PADDUP = "U", PADDDOWN = "D", PADDLEFT = "L", PADDRIGHT = "R", PAD2 = "B", PAD1 = "A" }
+local keyboardSays = { UP = "U", DOWN = "D", LEFT = "L", RIGHT = "R", B = "B", A = "A" }
+local watchedKeys = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PAD1", "PAD2", "PAD3", "PAD4", "PADLTRIGGER", "PADRTRIGGER" }
+for _, key in ipairs(Layout.OTHER_KEYS) do watchedKeys[#watchedKeys + 1] = key end
+for _, key in ipairs({ "UP", "DOWN", "LEFT", "RIGHT", "B", "A" }) do watchedKeys[#watchedKeys + 1] = key end
 local held, matched, lastPress = {}, 0, 0
 
 -- Pug Unit Frames hides the same tune behind the same presses, and with both installed each of
@@ -649,13 +655,13 @@ local function TuneIsPlaying(now)
 end
 
 local function WatchCode()
-	-- Until the first Up there is just one key to check. A held key counts only once.
-	if matched == 0 and not IsKeyDown("PADDUP") then
-		held.PADDUP = nil
+	-- Until the first Up there are just two keys to check. A held key counts only once.
+	if matched == 0 and not IsKeyDown("PADDUP") and not IsKeyDown("UP") then
+		held.PADDUP, held.UP = nil, nil
 		return
 	end
 	local now, pressedKey = GetTime(), nil
-	for _, key in ipairs(padKeys) do
+	for _, key in ipairs(watchedKeys) do
 		local down = IsKeyDown(key)
 		if down and not held[key] then
 			-- Two new presses in the same frame have no reliable order.
@@ -666,24 +672,25 @@ local function WatchCode()
 	if now - lastPress > 2 then matched = 0 end
 	if not pressedKey or TuneIsPlaying(now) or not ns.db.enabled then return end
 	lastPress = now
-	local expected = sequence[matched + 1]
-	if matched >= 8 and Layout.GetStyleKey() == "nintendo" then
-		expected = matched == 8 and "PAD1" or "PAD2" -- B, A are reversed on this layout
+	local said = keyboardSays[pressedKey] or padSays[pressedKey]
+	if matched >= 8 and (pressedKey == "PAD1" or pressedKey == "PAD2") and Layout.GetStyleKey() == "nintendo" then
+		said = said == "A" and "B" or "A" -- B, A are reversed on this layout
 	end
-	if pressedKey ~= expected then
+	if said ~= sequence[matched + 1] then
 		-- A third Up still leaves two consecutive Ups at the start of a new attempt.
-		matched = pressedKey == "PADDUP" and (matched == 2 and 2 or 1) or 0
+		matched = said == "U" and (matched == 2 and 2 or 1) or 0
 		return
 	end
 	matched = matched + 1
 	if matched == #sequence then
 		matched = 0
-		if PlaySoundFile(ART .. "Feather.wav", "SFX") then
-			FeatherTunePlayingUntil = now + 12 -- length of Feather.wav, rounded up
+		-- The main channel: heard with Sound Effects switched off too.
+		if PlaySoundFile(ART .. "Feather.ogg", "Master") then
+			FeatherTunePlayingUntil = now + 12 -- length of Feather.ogg, rounded up
 		elseif FeatherTuneFailedAt ~= now then
 			-- Said once: with Pug Unit Frames installed too, both have just tried.
 			FeatherTuneFailedAt = now
-			ns.Print("Could not play Feather.wav. Check Sound Effects and the FreeControl installation.")
+			ns.Print("Could not play Feather.ogg. Close the game completely and start it again; if it still will not play, install FreeControl again.")
 		end
 	end
 end
