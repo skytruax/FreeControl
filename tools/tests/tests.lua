@@ -430,14 +430,15 @@ test("the controller code plays the bundled sound once without taking over actio
 	eq(plays, 0, "not before A")
 	EnterCode("PAD1")
 	eq(plays, 1, "no Start required")
+	local replayAt = GetTime() + 12
 	eq(Used(), "182,182,184,184,181,183,181,183")
 	eq(M.commands[1][1], "TOGGLEGAMEMENU")
 	eq(M.commands[3][1], "JUMP")
 	EnterCode(directions .. "PAD2 PAD1")
 	eq(plays, 1, "no overlapping copies")
-	M.Advance(16)
+	M.Advance(replayAt - GetTime())
 	EnterCode("PADDUP " .. directions .. "PAD2 PAD1")
-	eq(plays, 2, "can restart after an extra Up")
+	eq(plays, 2, "can restart after 12 seconds, even with an extra Up")
 	eq(#M.luaErrors, 0)
 end)
 

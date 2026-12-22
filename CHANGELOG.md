@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.10.2
+
+- The hidden D-pad tune has a new recording. It runs for 12 seconds and can be played again as soon as it ends.
+
 ## v1.10.1
 
 - A little something for players with a D-pad and a good memory. Turn on Sound Effects.

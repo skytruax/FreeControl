@@ -671,7 +671,7 @@ local function WatchCode()
 	if matched == #sequence then
 		matched = 0
 		if PlaySoundFile(ART .. "Feather.wav", "SFX") then
-			playingUntil = now + 16
+			playingUntil = now + 12 -- length of Feather.wav, rounded up
 		else
 			ns.Print("Could not play Feather.wav. Check Sound Effects and the FreeControl installation.")
 		end
