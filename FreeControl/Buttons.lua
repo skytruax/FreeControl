@@ -707,6 +707,32 @@ local function TuneIsPlaying(now)
 	return type(untilWhen) == "number" and now < untilWhen
 end
 
+-- Only the addon that starts the sound shows the picture. Keep it off the protected bars.
+local toasty
+local function ShowToasty(now)
+	if not toasty then
+		toasty = CreateFrame("Frame", nil, UIParent)
+		toasty:SetSize(232, 232)
+		toasty:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -20, 54)
+		toasty:SetFrameStrata("HIGH")
+		toasty:EnableMouse(false)
+		local picture = toasty:CreateTexture(nil, "ARTWORK")
+		picture:SetAllPoints()
+		picture:SetTexture(ART .. "Toasty")
+		toasty:SetScript("OnUpdate", function(self)
+			local left = self.hideAt - GetTime()
+			if left <= 0 then
+				self:Hide()
+			elseif left < 0.35 then
+				self:SetAlpha(left / 0.35)
+			end
+		end)
+	end
+	toasty.hideAt = now + 3
+	toasty:SetAlpha(1)
+	toasty:Show()
+end
+
 local function WatchCode()
 	local state = ControllerState()
 	-- Until the first Up there are just two keys to check. A held key counts only once.
@@ -752,6 +778,7 @@ local function WatchCode()
 		-- The main channel: heard with Sound Effects switched off too.
 		if PlaySoundFile(ART .. "Feather.ogg", "Master") then
 			FeatherTunePlayingUntil = now + 12 -- length of Feather.ogg, rounded up
+			ns.Try(ShowToasty, now)
 		elseif FeatherTuneFailedAt ~= now then
 			-- Said once: with Pug Unit Frames installed too, both have just tried.
 			FeatherTuneFailedAt = now

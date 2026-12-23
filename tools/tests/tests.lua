@@ -443,6 +443,31 @@ test("the controller code plays the bundled sound once without taking over actio
 	eq(#M.luaErrors, 0)
 end)
 
+test("the tune shows one click-through picture that fades and returns on replay", function()
+	local art = "Interface\\AddOns\\FreeControl\\Art\\Toasty"
+	PlaySoundFile = function() return true end
+	Load()
+	M.EnterCombat()
+	EnterCode(arrows .. "B")
+	eq(M.textures[art], nil, "not before the last key")
+	EnterCode("A")
+	truthy(M.textures[art] and FileExists("FreeControl/Art/Toasty.tga"))
+	local picture = M.all[#M.all]
+	eq(picture:GetParent(), UIParent)
+	eq(picture.__calls.EnableMouse[1], false)
+	eq(picture.__calls.SetPoint[1], "BOTTOMRIGHT")
+	truthy(picture:IsVisible())
+	M.Advance(2.7)
+	truthy(picture:GetAlpha() > 0 and picture:GetAlpha() < 1)
+	M.Advance(.3)
+	eq(picture:IsShown(), false)
+	M.Advance(9)
+	EnterCode(directions .. "PAD2 PAD1")
+	truthy(picture:IsVisible(), "the same frame comes back")
+	eq(picture:GetAlpha(), 1)
+	eq(#M.luaErrors, 0)
+end)
+
 test("the controller code rejects wrong, held, interrupted, expired and disabled attempts", function()
 	local plays = 0
 	PlaySoundFile = function() plays = plays + 1; return true end
@@ -648,6 +673,7 @@ test("the controller code stays quiet while Pug Unit Frames plays the tune, and 
 	FeatherTunePlayingUntil = GetTime() + 12 -- Pug Unit Frames came to the last press first
 	EnterCode(directions .. "PAD2 PAD1")
 	eq(plays, 0, "one copy at a time")
+	eq(M.textures["Interface\\AddOns\\FreeControl\\Art\\Toasty"], nil, "no second picture")
 	M.Advance(12)
 	EnterCode(directions .. "PAD2 PAD1")
 	eq(plays, 1, "free again once it has ended")

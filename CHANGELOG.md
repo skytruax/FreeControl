@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.10.6
+
+- The hidden tune has a new voice, a new march and a visitor in a blanket. He stays in the lower right for three seconds and lets clicks through.
+- If you use Pug Unit Frames too, update it to 0.3.19 so you get the same surprise whichever addon hears the last press first. Close the game completely and restart it after updating so it finds the new picture.
+
 ## v1.10.5
 
 - Fixed: the hidden D-pad tune played from the keyboard but not from a controller. The controller's buttons are now also read from the controller's own report, not only by asking the game about them as if they were keys. Its B and A may end the presses either way round, because what the game says of a pad's lettering need not be what is printed on it. And no other controller button is looked at, so none can get in the way.

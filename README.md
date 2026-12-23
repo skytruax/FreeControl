@@ -518,7 +518,7 @@ For matching lettering, use Inter and put LifeCraft in `tools/.font-cache/LifeCr
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 336 scenarios, runs on every push):
+**Mock client** (fast, 337 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
