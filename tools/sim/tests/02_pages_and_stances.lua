@@ -568,6 +568,48 @@ test("Y casts independent spells on the three pages in combat and never borrows 
 	Clean()
 end)
 
+local castByName = {}
+hooksecurefunc("CastSpellByName", function(name) castByName[#castByName + 1] = name end)
+
+-- Nothing of the game's is stood in for here: a function of Blizzard's replaced by a test stays
+-- tampered with for every secure click after it, in the simulator as in the game. So the mount
+-- is put on the button as the addon keeps it (what a drag out of the journal comes to is the
+-- stand-in client's to test), and Blizzard's own secure code does the summoning.
+test("a mount kept on Y with no trigger is summoned by the name of its spell, by Blizzard's secure code, in a fight too", function()
+	Reset()
+	UseControllerSlots("none")
+	-- The Brown Horse where the simulator knows it by name, or else a spell it does know.
+	local spell = C_Spell.GetSpellName(458) and 458 or 635
+	local name = C_Spell.GetSpellName(spell)
+	assertNotNil(name, "the simulator knows a spell by name")
+	FreeControlFaces["F1-6"] = { kind = "spell", id = spell, mount = true }
+	FreeControlFaces["F2-6"] = { kind = "spell", id = 853 }
+	ns.SetMouseMode(false)
+	local button = FreeControlButton0_6
+	assertTrue(button.fc.hasAction)
+	assertEquals("", button.fc.name:GetText() or "", "and no label is written on the button")
+	for _, frame in ipairs({ FreeControlKey0_6, button }) do
+		assertEquals("spell", frame:GetAttribute("type"))
+		assertEquals(name, frame:GetAttribute("spell"), "by name, as /cast does it")
+		assertNil(frame:GetAttribute("action"))
+	end
+	wipe(castByName)
+	wipe(directSpells)
+	A_Admin.SetInCombat(true)
+	SimInput.PressKey("PAD4")
+	Turn(FreeControlPageNext)
+	assertEquals(853, FreeControlKey0_6:GetAttribute("spell"), "the next page's own spell goes by its number, as before")
+	SimInput.PressKey("PAD4")
+	A_Admin.SetInCombat(false)
+	assertTableEquals({ name }, castByName)
+	assertTableEquals({ 853 }, directSpells)
+	assertEquals(0, #used, "no slot of the game's is used for either")
+	wipe(FreeControlFaces)
+	ns.SetMouseMode(true)
+	UseRegularBars()
+	Clean()
+end)
+
 test("mouse mode switched off in a fight: both halves of its button go on working until the fight ends", function()
 	Reset()
 	UseControllerSlots("none")

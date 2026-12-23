@@ -526,7 +526,7 @@ function ShowTooltip(button)
 		button.UpdateTooltip = ShowTooltip -- the tooltip calls this while it stays up (cooldown text)
 	else
 		GameTooltip:SetText(Layout.GetButtonName(fc.set, fc.index), 0.37, 0.84, 1)
-		GameTooltip:AddLine("Empty. Drop a spell, item or macro here.", 1, 1, 1, true)
+		GameTooltip:AddLine("Empty. Drop a spell, item, macro or mount here.", 1, 1, 1, true)
 		GameTooltip:Show()
 		button.UpdateTooltip = nil
 	end

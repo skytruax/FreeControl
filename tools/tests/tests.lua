@@ -5010,6 +5010,140 @@ test("clicking a face slot while carrying a spell places it instead of casting t
 	eq(button:GetAttribute("spell"), 853)
 end)
 
+test("a face slot's own spell or item writes no label on its button, and a macro writes its name", function()
+	FreeControlFaces = { ["F1-6"] = { kind = "spell", id = 635 }, ["F2-6"] = { kind = "item", id = 118 }, ["F3-6"] = { kind = "macro", id = "Heal" } }
+	Load({ mouseMode = false })
+	local button = ns.Buttons.action[0][6]
+	eq(button.fc.icon:GetTexture(), "spell 635")
+	-- The game answers a question about a spell's icon with the icon and then the spell's
+	-- original icon, a number such as 135635: up to 1.10.6 that number was written on the button.
+	eq(button.fc.name:GetText() or "", "", "a spell has no label")
+	SlashCmdList.FREECONTROL("page 2")
+	eq(button.fc.icon:GetTexture(), "item 118")
+	eq(button.fc.name:GetText() or "", "", "nor has an item")
+	SlashCmdList.FREECONTROL("page 3")
+	eq(button.fc.name:GetText(), "Heal", "a macro is known by its name, as on the game's own bars")
+	eq(#M.luaErrors, 0)
+end)
+
+test("a mount of the journal goes on a face slot and is summoned from it by the name of its spell", function()
+	M.mounts[6] = { name = "Brown Horse", spell = 458 }
+	M.mounts[7] = { name = "Pinto Horse", spell = 472 }
+	M.mountList = { 7, 6 } -- as the journal lists them: the one wanted is not the first
+	M.spellNames[458] = "Brown Horse"
+	Load({ mouseMode = false })
+	local button, key = ns.Buttons.action[0][6], ns.Buttons.proxy[0][6]
+	local drop, take = button:GetScript("OnReceiveDrag"), button:GetScript("OnDragStart")
+	M.SetCursor({ kind = "mount", id = 6 }) -- dragged out of the mount journal
+	drop(button)
+	eq(GetCursorInfo(), nil, "the button takes it")
+	eq(#M.errors, 0)
+	eq(FreeControlFaces["F1-6"].kind, "spell", "kept as the spell that summons it")
+	eq(FreeControlFaces["F1-6"].id, 458)
+	eq(FreeControlFaces["F1-6"].mount, true, "and marked as a mount, for a day the journal cannot be asked")
+	eq(button.fc.hasAction, true)
+	eq(button.fc.icon:GetTexture(), "spell 458")
+	eq(button.fc.name:GetText() or "", "")
+	eq(key:GetAttribute("type"), "spell")
+	eq(key:GetAttribute("spell"), "Brown Horse", "by name, as /cast does it: a mount of the journal is in no spell book")
+	eq(button:GetAttribute("spell"), "Brown Horse")
+	M.Tap("PAD4")
+	M.MouseClick(button)
+	eq(table.concat(M.direct, ","), "spell:Brown Horse,spell:Brown Horse", "by the key and by the mouse")
+	eq(#M.placed, 0, "and no slot of the game's is used for it")
+
+	-- Dragged off again, it is on the cursor as the journal would put it there.
+	M.pickupModifier = true
+	take(button)
+	eq(M.cursor.kind, "mount")
+	eq(M.cursor.id, 6)
+	eq(FreeControlFaces["F1-6"], nil)
+	eq(button.fc.hasAction, false)
+	eq(key:GetAttribute("type"), nil)
+
+	-- From a slot of the game's that holds it, such as the LT + RT button it was on up to 1.9.1.
+	M.actions[206] = { texture = "mount", mount = 6 }
+	M.SetCursor({ kind = "action", id = 206 })
+	drop(button)
+	eq(FreeControlFaces["F1-6"].id, 458)
+	eq(key:GetAttribute("spell"), "Brown Horse")
+	ClearCursor()
+	-- An older client names a mount in a slot by its spell.
+	M.pickupModifier = true
+	take(button)
+	ClearCursor()
+	M.actions[207] = { texture = "mount", companion = 458 }
+	M.SetCursor({ kind = "action", id = 207 })
+	drop(button)
+	eq(FreeControlFaces["F1-6"].id, 458)
+	eq(FreeControlFaces["F1-6"].mount, true)
+	eq(key:GetAttribute("spell"), "Brown Horse")
+	ClearCursor()
+
+	-- A spell dropped on it takes its place, and the mount comes away on the cursor.
+	M.SetCursor({ kind = "spell", spell = 635 })
+	drop(button)
+	eq(key:GetAttribute("spell"), 635, "an ordinary spell is still cast by its number")
+	eq(M.cursor.kind, "mount")
+	eq(M.cursor.id, 6)
+	ClearCursor()
+	eq(#M.luaErrors, 0)
+end)
+
+test("the journal's random favorite mount goes on a face slot too, and what is no mount the game knows is refused in plain words", function()
+	M.spellNames[150544] = "Summon Random Favorite Mount"
+	Load({ mouseMode = false })
+	local button, key = ns.Buttons.action[0][6], ns.Buttons.proxy[0][6]
+	local drop, take = button:GetScript("OnReceiveDrag"), button:GetScript("OnDragStart")
+	C_MountJournal.Pickup(0) -- the journal's own button for it
+	drop(button)
+	eq(GetCursorInfo(), nil)
+	eq(FreeControlFaces["F1-6"].id, 150544, "the spell behind that button")
+	eq(key:GetAttribute("spell"), "Summon Random Favorite Mount")
+	M.Tap("PAD4")
+	eq(M.direct[1], "spell:Summon Random Favorite Mount")
+	M.pickupModifier = true
+	take(button)
+	eq(M.cursor.kind, "mount")
+	eq(M.cursor.id, 268435455, "picked up again as the journal's button")
+	ClearCursor()
+	eq(FreeControlFaces["F1-6"], nil)
+
+	M.SetCursor({ kind = "mount", id = 999 }) -- a mount the game says nothing of
+	drop(button)
+	eq(GetCursorInfo(), "mount", "it stays on the cursor")
+	eq(FreeControlFaces["F1-6"], nil)
+	eq(M.errors[#M.errors], "Drop a spell, item, macro or mount here.")
+	ClearCursor()
+	M.SetCursor({ kind = "battlepet", id = "BattlePet-0-1" })
+	drop(button)
+	eq(M.errors[#M.errors], "Drop a spell, item, macro or mount here.")
+	eq(FreeControlFaces["F1-6"], nil)
+	eq(#M.luaErrors, 0)
+end)
+
+test("a mount's spell saved on a face slot by an earlier version, or put there from a spell book, is summoned by name too", function()
+	M.mounts[6] = { name = "Brown Horse", spell = 458 }
+	M.spellNames[458] = "Brown Horse"
+	M.spellNames[470] = "Black Stallion"
+	M.spellNames[150544] = "Summon Random Favorite Mount"
+	FreeControlFaces = {
+		["F1-6"] = { kind = "spell", id = 458 },             -- the journal knows it for a mount's
+		["F1-7"] = { kind = "spell", id = 150544 },          -- the journal's random favorite, which is no mount of its list
+		["F2-6"] = { kind = "spell", id = 635 },
+		["F3-6"] = { kind = "spell", id = 470, mount = true }, -- marked when it was dropped; the journal says nothing of it today
+	}
+	Load({ mouseMode = false, roles = { [7] = "action" } })
+	local key = ns.Buttons.proxy[0][6]
+	eq(key:GetAttribute("spell"), "Brown Horse")
+	eq(ns.Buttons.proxy[0][7]:GetAttribute("spell"), "Summon Random Favorite Mount")
+	SlashCmdList.FREECONTROL("page 2")
+	eq(key:GetAttribute("spell"), 635, "and a spell that summons no mount by its number, as before")
+	SlashCmdList.FREECONTROL("page 3")
+	eq(key:GetAttribute("spell"), "Black Stallion")
+	eq(#M.luaErrors, 0)
+end)
+
 test("a new rank upgrades a hidden page's face action without touching a game slot", function()
 	FreeControlFaces = { ["F3-6"] = { kind = "spell", id = 635 } }
 	M.book = { { name = "Holy Light", spell = 635 } }

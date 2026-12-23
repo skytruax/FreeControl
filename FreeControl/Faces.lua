@@ -13,6 +13,28 @@ local function Valid(kind, id)
 	return (kind == "spell" or kind == "item") and type(id) == "number" and id > 0 and id % 1 == 0
 end
 
+-- A mount from the journal is kept as the spell that summons it: one more spell, as far as the
+-- pictures and the saved settings go. The journal's own button for a random favorite mount is a
+-- spell too (Blizzard_MountCollection.xml gives it this one), under a mount number of its own.
+local RANDOM_FAVORITE_MOUNT = 268435455
+local RANDOM_FAVORITE_SPELL = 150544
+
+-- The spell that summons a mount of the journal, or nothing where the game knows no such mount.
+local function MountSpell(mount)
+	if type(mount) ~= "number" or not (C_MountJournal and C_MountJournal.GetMountInfoByID) then return nil end
+	if mount == RANDOM_FAVORITE_MOUNT then
+		return C_Spell.GetSpellName(RANDOM_FAVORITE_SPELL) and RANDOM_FAVORITE_SPELL or nil
+	end
+	local _, spell = C_MountJournal.GetMountInfoByID(mount)
+	return spell
+end
+
+-- Whether a spell is one that summons a mount of the journal.
+local function IsMountSpell(spell)
+	if spell == RANDOM_FAVORITE_SPELL then return true end
+	return C_MountJournal ~= nil and C_MountJournal.GetMountFromSpell ~= nil and C_MountJournal.GetMountFromSpell(spell) ~= nil
+end
+
 ns.On("ADDON_LOADED", function(_, name)
 	if name ~= addon then return end
 	if type(FreeControlFaces) ~= "table" then FreeControlFaces = {} end
@@ -27,8 +49,16 @@ end)
 function Faces.Prepare(header, key)
 	local entry = FreeControlFaces[key]
 	local kind, id = entry and entry.kind, entry and entry.id
+	local value = id
+	if kind == "item" then
+		value = "item:" .. id
+	elseif kind == "spell" and (entry.mount or IsMountSpell(id)) then
+		-- The journal's mounts are in no spell book. A secure button summons one as "/cast Brown
+		-- Horse" does: by the name of its spell.
+		value = C_Spell.GetSpellName(id) or id
+	end
 	header:SetAttribute("fc-type-" .. key, kind)
-	header:SetAttribute("fc-value-" .. key, kind == "item" and ("item:" .. id) or id)
+	header:SetAttribute("fc-value-" .. key, value)
 end
 
 -- Updating a single slot must not reapply all settings: the player may be holding a page.
@@ -39,9 +69,29 @@ function Faces.Refresh(key)
 	ns.Buttons:UpdateFace(key)
 end
 
+-- Puts a mount back on the cursor as the journal would, from its place in the journal's list as
+-- it is filtered just now. False where it is not in that list.
+local function PickupMount(spell)
+	if not (C_MountJournal and C_MountJournal.Pickup and C_MountJournal.GetNumDisplayedMounts and C_MountJournal.GetDisplayedMountInfo) then return false end
+	if spell == RANDOM_FAVORITE_SPELL then
+		C_MountJournal.Pickup(0)
+		return GetCursorInfo() ~= nil
+	end
+	for index = 1, C_MountJournal.GetNumDisplayedMounts() do
+		local _, shown = C_MountJournal.GetDisplayedMountInfo(index)
+		if shown == spell then
+			C_MountJournal.Pickup(index)
+			return GetCursorInfo() ~= nil
+		end
+	end
+	return false
+end
+
 local function Pickup(entry)
 	if entry.kind == "spell" then
-		C_Spell.PickupSpell(entry.id)
+		if not ((entry.mount or IsMountSpell(entry.id)) and PickupMount(entry.id)) then
+			C_Spell.PickupSpell(entry.id)
+		end
 	elseif entry.kind == "item" then
 		C_Item.PickupItem(entry.id)
 	else
@@ -61,21 +111,30 @@ end
 
 function Faces.Drop(key)
 	local kind, id, _, spell = GetCursorInfo()
+	local mount
 	if kind == "spell" then
 		id = spell -- the second return is the spellbook index, not the spell ID
 	elseif kind == "macro" then
 		id = GetMacroInfo(id)
 	elseif kind == "action" and id then
-		local slot = id
-		kind, id = GetActionInfo(slot)
-		if kind == "macro" then id = C_ActionBar.GetActionText(slot) end
+		local slot, subKind = id, nil
+		kind, id, subKind = GetActionInfo(slot)
+		if kind == "macro" then
+			id = C_ActionBar.GetActionText(slot)
+		elseif kind == "companion" and subKind == "MOUNT" and IsMountSpell(id) then
+			kind, mount = "spell", true -- how an older client names a mount in a slot: by its spell
+		end
+	end
+	-- A mount dragged out of the journal, or one that was in a slot of the game's.
+	if kind == "mount" or kind == "summonmount" then
+		kind, id, mount = "spell", MountSpell(id), true
 	end
 	if not Valid(kind, id) then
-		UIErrorsFrame:AddMessage("Drop a spell, item or macro here.", 1, 0.1, 0.1)
+		UIErrorsFrame:AddMessage("Drop a spell, item, macro or mount here.", 1, 0.1, 0.1)
 		return
 	end
 	local old = FreeControlFaces[key]
-	FreeControlFaces[key] = { kind = kind, id = id }
+	FreeControlFaces[key] = { kind = kind, id = id, mount = mount }
 	ClearCursor()
 	Faces.Refresh(key)
 	ns.Ranks:CheckSoon()
@@ -87,10 +146,12 @@ function Faces.Read(key)
 	local entry = FreeControlFaces[key]
 	if not entry then return end
 	local id = entry.id
+	-- In brackets: the game answers with more than the icon (a spell's original icon comes
+	-- second), and what came after it was taken for a macro's name and written on the button.
 	if entry.kind == "spell" then
-		return id, nil, C_Spell.GetSpellTexture(id)
+		return id, nil, (C_Spell.GetSpellTexture(id))
 	elseif entry.kind == "item" then
-		return nil, id, C_Item.GetItemIconByID(id)
+		return nil, id, (C_Item.GetItemIconByID(id))
 	end
 	local name, icon = GetMacroInfo(id)
 	local spell = name and GetMacroSpell(id)

@@ -637,7 +637,7 @@ test("tooltips work on slots and on command buttons", function()
 	empty:GetScript("OnEnter")(empty)
 	assertEquals(empty, GameTooltip:GetOwner())
 	assertEquals(2, GameTooltip:NumLines())
-	assertEquals("Empty. Drop a spell, item or macro here.", GameTooltipTextLeft2:GetText())
+	assertEquals("Empty. Drop a spell, item, macro or mount here.", GameTooltipTextLeft2:GetText())
 	empty:GetScript("OnLeave")(empty)
 
 	local role = ns.Buttons.role[8]

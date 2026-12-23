@@ -86,6 +86,8 @@ local M = {
 	sealActionInfo = false, -- a client that seals what is in a slot while restrictions are in force
 	book = {},             -- the spell book: { spell =, name =, low = true for a lower rank, passive =, offSpec = }
 	spellNames = {},       -- [spell id] = name, for spells that are not in the book
+	mounts = {},           -- [mount id] = { name =, spell = }: the mounts of the journal
+	mountList = {},        -- the mount ids the journal lists just now, in its order
 	overlayed = {},        -- [spell id] = true while the game says the spell has procced
 	stealthed = false,
 	guid = "Player-1-00000001",
@@ -1150,7 +1152,8 @@ local function CooldownInfo(action)
 end
 
 C_Spell = {
-	GetSpellTexture = function(id) return "spell " .. id end,
+	-- The icon, and after it the spell's original icon: a file id, as the game hands them out.
+	GetSpellTexture = function(id) return "spell " .. id, 135000 + id end,
 	GetSpellDisplayCount = function() return "" end,
 	IsSpellUsable = function() return true, false end,
 	IsSpellInRange = function() return true end,
@@ -1173,7 +1176,11 @@ function GetActionInfo(slot)
 	local a = valid(slot)
 	if not a then return nil end
 	local kind, id, subKind = "spell", a.spell or slot, "spell"
-	if a.item then
+	if a.mount then
+		kind, id, subKind = "summonmount", a.mount, nil
+	elseif a.companion then
+		kind, id, subKind = "companion", a.companion, "MOUNT" -- how an older client names a mount: by its spell
+	elseif a.item then
 		kind, id, subKind = "item", a.item, nil
 	elseif a.macro then
 		kind, id, subKind = "macro", a.macro, nil
@@ -1298,6 +1305,33 @@ function C_Spell.PickupSpell(id) setCursor({ kind = "spell", spell = id }) end
 function C_Item.PickupItem(id) setCursor({ kind = "item", id = id }) end
 function PickupMacro(index) setCursor({ kind = "macro", id = index }) end
 function GetMacroIndexByName(name) return name == "Heal" and 7 or 0 end
+
+-- The mount journal. A mount has a number of its own and a spell that summons it; the journal's
+-- button for a random favorite mount goes by a number of its own, picked up as place 0.
+local RANDOM_FAVORITE_MOUNT = 268435455
+C_MountJournal = {
+	GetMountInfoByID = function(mount)
+		assert(type(mount) == "number", "GetMountInfoByID needs a mount's number")
+		local known = M.mounts[mount]
+		if not known then return end
+		return known.name, known.spell, "mount " .. mount, false, true, 1, false, false, nil, false, true, mount, false
+	end,
+	GetMountFromSpell = function(spell)
+		for mount, known in pairs(M.mounts) do
+			if known.spell == spell then return mount end
+		end
+		return nil
+	end,
+	GetNumDisplayedMounts = function() return #M.mountList end,
+	GetDisplayedMountInfo = function(index) return C_MountJournal.GetMountInfoByID(M.mountList[index]) end,
+	Pickup = function(index)
+		if index == 0 then
+			setCursor({ kind = "mount", id = RANDOM_FAVORITE_MOUNT })
+		elseif M.mountList[index] then
+			setCursor({ kind = "mount", id = M.mountList[index] })
+		end
+	end,
+}
 function GetMacroInfo(id) if id == 7 or id == "Heal" then return "Heal", 123 end end
 function GetMacroSpell(name) if name == "Heal" then return 635 end end
 function GetMacroItem() end

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.10.7
+
+- Fixed: a mount from the mount journal can be put on a face button that has no trigger (X, Y, B or A, turned into a slot of its own). Since 1.10.0 those four buttons took a spell, an item or a macro and turned a mount away, from the journal and from the LT + RT button it used to share. The journal's Summon Random Favorite Mount button goes on one too. Thanks to kiasersosay for the report.
+- Fixed: a spell on one of those buttons had a number written across it, such as 135... or 236.... It was the number of the spell's icon, and no label at all.
+- If a mount or anything else went missing from such a button with 1.10.0: it is still on LT + RT of the same button on the page before (page 3 for page 1). Drag it from there, or out of the spell book or the mount journal, onto the button.
+
 ## v1.10.6
 
 - The hidden tune has a new voice, a new march and a visitor in a blanket. He stays in the lower right for three seconds and lets clicks through.
