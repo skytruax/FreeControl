@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.10.8
+
+- `/fc status` now says which call it was when the game refuses something FreeControl asked for. Until now it could only repeat the game's own name for the call, and on this game that name is `UNKNOWN()` whatever the call was, so a line such as "The game refused to let FreeControl call UNKNOWN()" told nobody anything. Two lines now follow it: when it happened (how long after login, in a fight or out of one, what FreeControl was doing), and where it was asked from, as the lines of code that led to it. If you see that error, a screenshot of those lines is all a report needs.
+- The chat line for it has words of its own: "The game refused something FreeControl asked of it." It used to be announced as something having gone wrong inside FreeControl, which a refusal need not be.
+- Fixed: reloading the interface or closing the game in the middle of a fight could lose your own settings for the Interact key (whether it is on, and how far it reaches). The game lets no addon change those two while a fight is on (`SoftTargetInteract` and `SoftTargetInteractRange`), so they could not be put back at that moment, and FreeControl forgot what they had been. It now leaves those two alone in a fight and keeps the note: they go back when the fight ends, or the next time FreeControl is switched off.
+- `/fc status` marks those two settings, and any setting the game did not take a change of.
+
 ## v1.10.7
 
 - Fixed: a mount from the mount journal can be put on a face button that has no trigger (X, Y, B or A, turned into a slot of its own). Since 1.10.0 those four buttons took a spell, an item or a macro and turned a mount away, from the journal and from the LT + RT button it used to share. The journal's Summon Random Favorite Mount button goes on one too. Thanks to kiasersosay for the report.

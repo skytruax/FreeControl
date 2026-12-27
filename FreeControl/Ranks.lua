@@ -75,12 +75,12 @@ local function Replace(slot, entry)
 		ns.Faces.Refresh(slot)
 		return entry.spell
 	end
-	C_SpellBook.PickupSpellBookItem(entry.index, Enum.SpellBookSpellBank.Player)
+	ns.Doing("picking a spell's newest rank up from the spell book", C_SpellBook.PickupSpellBookItem, entry.index, Enum.SpellBookSpellBank.Player)
 	if GetCursorInfo() ~= "spell" then
 		ClearCursor()
 		return nil
 	end
-	PlaceAction(slot)
+	ns.Doing("putting a spell's newest rank on a slot", PlaceAction, slot)
 	ClearCursor()
 	local kind, spell = GetActionInfo(slot)
 	if kind == "spell" and (spell == entry.spell or spell == entry.base) then

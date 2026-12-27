@@ -516,10 +516,10 @@ function Bindings:Create()
 	-- Called from the snippets above for the parts that are not protected (glow, labels, badges,
 	-- the page number).
 	function header:FreeControl_OnSet(set)
-		ns.Bars:OnSetChanged(set)
+		ns.Doing("following the triggers", ns.Bars.OnSetChanged, ns.Bars, set)
 	end
 	function header:FreeControl_OnPage(page)
-		ns.OnPageShown(page)
+		ns.Doing("following a change of page or stance", ns.OnPageShown, page)
 	end
 
 	-- The two page buttons in the middle of the bar. Bars.lua made them and gave them their

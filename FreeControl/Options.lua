@@ -545,7 +545,7 @@ local function JobChoices(key)
 end
 
 function Options:OpenKeyBindings()
-	Settings.OpenToCategory(Settings.KEYBINDINGS_CATEGORY_ID)
+	ns.Doing("opening the Key Bindings screen", Settings.OpenToCategory, Settings.KEYBINDINGS_CATEGORY_ID)
 end
 
 -- Gives a button a job, as one of the player's own key bindings. Returns true when it was done.
@@ -1035,20 +1035,27 @@ function Options:Sync()
 	end
 end
 
+-- The game opens its settings window itself when asked (C_SettingsUtil.OpenSettingsPanel), and
+-- its documentation marks that call as one with restrictions without saying which. So the step
+-- is named: if the game ever refuses it, /fc status says that this was the call.
+local function OpenCategory(category)
+	ns.Doing("opening the settings window", Settings.OpenToCategory, category:GetID())
+end
+
 function Options:Open()
-	Settings.OpenToCategory(self.category:GetID())
+	OpenCategory(self.category)
 end
 
 function Options:OpenButtons()
-	Settings.OpenToCategory(self.buttonsCategory:GetID())
+	OpenCategory(self.buttonsCategory)
 end
 
 function Options:OpenMouse()
-	Settings.OpenToCategory(self.mouseCategory:GetID())
+	OpenCategory(self.mouseCategory)
 end
 
 function Options:OpenCombos()
-	Settings.OpenToCategory(self.combosCategory:GetID())
+	OpenCategory(self.combosCategory)
 end
 
 -- Bindings changed somewhere else, in the Key Bindings screen for one: the rows follow.
@@ -1217,7 +1224,11 @@ local function PrintStatus()
 		ns.Print("Errors since login: none.")
 	end
 	for _, problem in ipairs(problems) do
-		ns.Print(("|cffff4040Error|r since login, %d time(s): %s"):format(problem.count, problem.text))
+		local lines = ns.DescribeProblem(problem)
+		ns.Print(("|cffff4040Error|r since login, %d time(s): %s"):format(problem.count, lines[1]))
+		for index = 2, #lines do
+			ns.Print("   " .. lines[index])
+		end
 	end
 end
 

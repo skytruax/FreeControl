@@ -161,6 +161,37 @@ local function PointerSpeed(name)
 	end
 end
 
+-- Two of these the game guards: SoftTargetInteract and SoftTargetInteractRange. Its list of
+-- console variables marks them "secure", and an addon may not change such a one while a fight is
+-- on. A change asked for then is no error: the game leaves the variable as it was and says so
+-- with an event (Core.lua, "Calls the game refuses"). FreeControl changes its variables when its
+-- settings are applied, which is never in a fight, and puts them back when the player leaves: and
+-- a player can leave in the middle of a fight, by reloading the interface or by closing the game.
+-- Up to 1.10.7 the two were put back there like the rest, the game refused, and FreeControl took
+-- the player's own value for restored and forgot it. A guarded variable is now left alone while a
+-- fight is on, and what is owed is kept: until the fight ends, or in the saved settings until the
+-- next login.
+local GUARDED = { SoftTargetInteract = true, SoftTargetInteractRange = true }
+
+-- What the game says of a variable: guarded, locked, read-only. Nothing where it does not say.
+local function Flags(name)
+	if not (C_CVar and C_CVar.GetCVarInfo) then
+		return nil
+	end
+	local _, _, _, _, locked, secure, readOnly = C_CVar.GetCVarInfo(name)
+	return secure, locked, readOnly
+end
+
+-- The list above is what build 1.60.1 marks. A later build may mark more, so the game is asked too.
+local function IsGuarded(name)
+	return GUARDED[name] == true or Flags(name) == true
+end
+
+-- A guarded variable in a fight: not to be written now.
+local function Held(name)
+	return InCombatLockdown() and IsGuarded(name)
+end
+
 -- { name, function(db) returning the value wanted, or nil to leave the variable alone }
 local MANAGED = {
 	-- Lets the client read the controller at all. This is not Gamepad UI mode.
@@ -224,13 +255,37 @@ local MANAGED = {
 -- Names this client does not have, kept for the status report.
 CVars.missing = {}
 
--- Some variables are stored as "20.000000"; the same number is not a change.
+-- Some variables are stored as "20.000000"; the same number is not a change. Neither is a
+-- button's name in other letters: the game reads "none" and "NONE" alike.
 local function Same(a, b)
 	if a == b then
 		return true
 	end
 	local x, y = tonumber(a), tonumber(b)
-	return x ~= nil and x == y
+	if x ~= nil or y ~= nil then
+		return x == y
+	end
+	return type(a) == "string" and type(b) == "string" and a:lower() == b:lower()
+end
+
+-- Names whose change waits for a fight to end, and names the game did not take a change of;
+-- both for the status report.
+CVars.waiting = {}
+CVars.untaken = {}
+
+local Again
+
+-- A change that could not be made in a fight is made when it ends.
+local function Wait(name)
+	CVars.waiting[name] = true
+	ns.RunOutOfCombat("cvars", Again)
+end
+
+-- Writes a variable and looks whether the game took it. The step is named, so that a refusal
+-- can be told from every other (Core.lua).
+local function Write(name, value, back)
+	ns.Doing((back and "putting %s back to %s" or "setting %s to %s"):format(name, tostring(value)), SetCVar, name, value)
+	CVars.untaken[name] = not Same(GetCVar(name), value) or nil
 end
 
 local function Set(name, value)
@@ -241,22 +296,33 @@ local function Set(name, value)
 	end
 	local db = ns.db
 	if not Same(current, value) then
+		if Held(name) then
+			Wait(name)
+			return
+		end
 		if db.cvarBackup[name] == nil then
 			db.cvarBackup[name] = current
 		end
-		SetCVar(name, value)
+		Write(name, value, false)
 	end
+	CVars.waiting[name] = nil
 	db.cvarApplied[name] = value
 end
 
 local function Release(name)
 	local db = ns.db
 	local backup, applied = db.cvarBackup[name], db.cvarApplied[name]
-	db.cvarBackup[name], db.cvarApplied[name] = nil, nil
 	-- If the player changed it again after we did, their newer choice stands.
 	if backup ~= nil and Same(GetCVar(name), applied) then
-		SetCVar(name, backup)
+		if Held(name) then
+			-- Both notes are kept: this is where the player's own value used to be lost.
+			Wait(name)
+			return
+		end
+		Write(name, backup, true)
 	end
+	CVars.waiting[name] = nil
+	db.cvarBackup[name], db.cvarApplied[name] = nil, nil
 end
 
 function CVars:Apply()
@@ -277,6 +343,18 @@ function CVars:RestoreAll()
 	end
 end
 
+-- What a fight held up: everything is gone through once more, the way the settings say now.
+function Again()
+	if not ns.db then
+		return
+	end
+	if ns.IsActive() then
+		CVars:Apply()
+	else
+		CVars:RestoreAll()
+	end
+end
+
 -- The player's own key bindings changed. One of them may have put a page arrow on a button the
 -- game uses as a stand-in, or taken it off again, and the stand-in has to follow. This is looked
 -- at once, after the client has finished with the change; nobody's bindings change in a fight.
@@ -290,9 +368,7 @@ local function LookAtStandIns()
 	for _, entry in ipairs(STAND_INS) do
 		local name = entry[1]
 		if entry[3](ns.db) ~= ns.db.cvarApplied[name] then
-			ns.RunOutOfCombat("cvars", function()
-				CVars:Apply()
-			end)
+			ns.RunOutOfCombat("cvars", Again)
 			return
 		end
 	end
@@ -314,13 +390,31 @@ function CVars:Describe()
 	for _, entry in ipairs(MANAGED) do
 		local name = entry[1]
 		local current = GetCVar(name)
-		local note = ""
+		local notes = {}
 		if current == nil then
-			note = " (not in this client)"
-		elseif ns.db.cvarBackup[name] ~= nil then
-			note = (" (yours: %s)"):format(ns.db.cvarBackup[name])
+			notes[#notes + 1] = "not in this client"
+		else
+			if ns.db.cvarBackup[name] ~= nil then
+				notes[#notes + 1] = ("yours: %s"):format(ns.db.cvarBackup[name])
+			end
+			local _, locked, readOnly = Flags(name)
+			if IsGuarded(name) then
+				notes[#notes + 1] = "the game lets no addon change it in a fight"
+			end
+			if locked then
+				notes[#notes + 1] = "the game says it is locked"
+			end
+			if readOnly then
+				notes[#notes + 1] = "the game says it is read-only"
+			end
+			if self.waiting[name] then
+				notes[#notes + 1] = "a change waits for the fight to end"
+			end
+			if self.untaken[name] then
+				notes[#notes + 1] = "the game did not take the last change"
+			end
 		end
-		lines[#lines + 1] = ("%s = %s%s"):format(name, tostring(current), note)
+		lines[#lines + 1] = ("%s = %s%s"):format(name, tostring(current), #notes > 0 and (" (" .. table.concat(notes, "; ") .. ")") or "")
 	end
 	return lines
 end

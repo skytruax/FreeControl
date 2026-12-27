@@ -497,6 +497,16 @@ something away.
 An error while drawing the bar is never silent: it goes to the game's error handler as usual, the
 first one is also said in chat, and `/fc status` lists them. The game hides addon errors by
 default, which is how the bar went on passing sealed numbers to its sweeps up to version 1.1.1.
+
+A call the game refuses is no error: the call does nothing, and one of two events says so
+(`ADDON_ACTION_BLOCKED`, `ADDON_ACTION_FORBIDDEN`). Those are kept for `/fc status` as well. The
+event names the refused call, and on this client the name is as a rule `UNKNOWN()` whatever the
+call was, so the name is no use. The game sends the event while the call is still being made, though, so
+FreeControl reads the stack at that moment and keeps where the call was asked from, whether a
+fight was on, how long after login it was, and which step of its own it had named
+([Core.lua](FreeControl/Core.lua), "Calls the game refuses"). Two console variables are
+guarded by the game in a fight (it marks them secure): they are never written while one is on,
+and what is owed is kept until it is over ([CVars.lua](FreeControl/CVars.lua)).
 [LibActionButton](https://github.com/Nevcairiel/LibActionButton-1.0), the button library behind
 Bartender4 and ConsolePort, draws cooldowns from duration objects on this client; reading how it
 does that is what pointed to the cause.
@@ -518,7 +528,7 @@ For matching lettering, use Inter and put LifeCraft in `tools/.font-cache/LifeCr
 There are two test suites, and neither needs the game. The addon has also been played in the
 Forever 1.60.1 client.
 
-**Mock client** (fast, 341 scenarios, runs on every push):
+**Mock client** (fast, 356 scenarios, runs on every push):
 
     pip install lupa
     python3 tools/tests/run.py       # add --globals to list every client API the addon touches
@@ -541,7 +551,7 @@ the classic rules, and one scenario walks every class through every stance setti
 in and out of combat, checking that each button shows and casts the slot the rules give it. It is
 a model, so a pass shows the addon is consistent with that model, not that the game agrees.
 
-**Simulator** (Blizzard's real interface code, 68 tests in three passes):
+**Simulator** (Blizzard's real interface code, 71 tests in three passes):
 
     tools/sim/lab/build-image.sh     # once: fetches the simulator (about 180 MB) and builds its image
     tools/sim/run.sh
