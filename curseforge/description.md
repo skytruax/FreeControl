@@ -14,7 +14,7 @@ FreeControl is that hotbar on its own. The game stays in normal mode. Your targe
 
 ### Hold a page, cast, release
 
-In **Options > Key Bindings > FreeControl**, assign **Hold for page 2** and **Hold for page 3** to any available keybind: a keyboard key, mouse button, controller button or combination. Hold it, use a spell or item, then release to go straight back to page 1. If both are held, the most recent press wins until you let it go. It works in combat, too.
+In **Options > Key Bindings > FreeControl**, assign **Hold for page 2** and **Hold for page 3** to any available keybind: a keyboard key, mouse button, controller button or combination. Hold it, use a spell or item, then release to go straight back to the page you were on, whichever of the three that is: two sets of spells can each have a page to live on and share the third. If both are held, the most recent press wins until you let it go. It works in combat, too.
 
 ![Simulator: hold a keybind for page 2 or page 3, then release for page 1. Each page shows a different action on Y.](https://raw.githubusercontent.com/skytruax/FreeControl/main/curseforge/web/10-pages.jpg?v=1.10.0-daylight)
 

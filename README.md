@@ -44,8 +44,9 @@ controller and play.
 
 **Hold for a page:** In **Options > Key Bindings > FreeControl**, assign *Hold for page 2* and
 *Hold for page 3* to any available keybind: a keyboard key, mouse button, controller button or
-combination. Hold it, use a spell or item, then let go to return to page 1. If you hold both,
-the last press wins. Release it and the other held page comes back.
+combination. Hold it, use a spell or item, then let go to return to the page you were on,
+whichever of the three that is. If you hold both, the last press wins. Release it and the other
+held page comes back.
 
 <table>
   <tr>

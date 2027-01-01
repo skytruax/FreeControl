@@ -1039,7 +1039,7 @@ local function RoleTooltip(widget)
 		if command == Layout.CURSOR_COMMAND then
 			GameTooltip:AddLine(("Press it to bring the mouse pointer out, and again to put it away. The right stick moves the pointer; %s."):format(ns.Mouse:DescribeClicks()), 0.8, 0.8, 0.8, true)
 		elseif command == "FREECONTROL_HOLDPAGE2" or command == "FREECONTROL_HOLDPAGE3" then
-			GameTooltip:AddLine("Hold to switch pages. Let go to return to page 1. Requires Pages and controller slots.", 0.8, 0.8, 0.8, true)
+			GameTooltip:AddLine("Hold to show this page. Let go to return to the page you were on. Requires Pages and controller slots.", 0.8, 0.8, 0.8, true)
 		elseif Layout.GetCommandForm(command) then
 			GameTooltip:AddLine("This button changes to that stance or form on every page and in every stance: nothing on the bar can cover it.", 0.8, 0.8, 0.8, true)
 		end
@@ -1201,7 +1201,9 @@ end
 function Buttons:Assign()
 	Layout.Prepare()
 	local header = ns.Bindings.header
-	-- A changed binding may never send the release to the old button.
+	-- A changed binding may never send the release to the old button. So settings handed over
+	-- end every hold, and the page shown after them is the one the player is on to stay
+	-- (Layout.GetPage below), not a page that was only being held.
 	ns.Bindings:ClearPageHolds()
 	local groups = Layout.GetStanceGroups()
 	local stored = Layout.GetStoredPages()

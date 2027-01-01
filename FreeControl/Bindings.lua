@@ -311,7 +311,16 @@ local PAGE_ONCLICK = [=[
 	header:RunAttribute("fc-assign")
 ]=]
 
--- Last press wins. Releasing either button leaves the other one up if it is still held.
+-- Restricted snippet, self = one of the two buttons that show a page for as long as they are
+-- held. Last press wins. Releasing either button leaves the other one up if it is still held.
+-- With the last of them let go the bar is back on the page it was on when the first went down
+-- (fc-home-page): the page the player is on to stay, whichever of the three that is.
+--
+-- Up to 1.10.8 a release went back to page 1, always. The author, about to keep one talent
+-- spec's spells on page 1 and the other's on page 3, with page 2 for what both reach for: "if
+-- im on page 3, hold for page 2 should return to page 3, not page 1 ... either can use page 2
+-- as a middle place".
+--
 -- Ignore stray releases (including one after disabling and re-enabling the bar).
 local HOLD_PAGE_ONCLICK = [=[
 	local header = self:GetFrameRef("fc-header")
@@ -323,6 +332,9 @@ local HOLD_PAGE_ONCLICK = [=[
 	if down then
 		if header:GetAttribute(flag) then return end
 		header:SetAttribute(flag, 1)
+		if not header:GetAttribute("fc-held-page") then
+			header:SetAttribute("fc-home-page", header:GetAttribute("fc-page") or 1)
+		end
 	else
 		if not header:GetAttribute(flag) then return end
 		header:SetAttribute(flag, nil)
@@ -330,7 +342,10 @@ local HOLD_PAGE_ONCLICK = [=[
 		page = header:GetAttribute("fc-held-" .. other) and other or nil
 	end
 	header:SetAttribute("fc-held-page", page)
-	header:SetAttribute("fc-page", page or 1)
+	header:SetAttribute("fc-page", page or header:GetAttribute("fc-home-page") or 1)
+	if not page then
+		header:SetAttribute("fc-home-page", nil)
+	end
 	header:RunAttribute("fc-assign")
 ]=]
 
@@ -338,6 +353,7 @@ function Bindings:ClearPageHolds()
 	self.header:SetAttribute("fc-held-2", nil)
 	self.header:SetAttribute("fc-held-3", nil)
 	self.header:SetAttribute("fc-held-page", nil)
+	self.header:SetAttribute("fc-home-page", nil)
 end
 
 -- What the page buttons are called in the Key Bindings screen (Bindings.xml lists them).

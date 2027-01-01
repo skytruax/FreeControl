@@ -379,7 +379,7 @@ local function Build(panel)
 	y = Heading(panel, "Slots", left, y - 8)
 	y = Choice(panel, left, y, "Stored in", "Controller-bar slots are the ones Blizzard's Gamepad UI uses, separate from your action bars, so anything you set up there shows up here. Regular action bars uses the Left, Bottom Left, Bottom Right and Right bars instead.", SLOT_SOURCES,
 		function() return ns.db.slotSource end, function(value) Set("slotSource", value) end)
-	y = Check(panel, left, y, "Pages", PageTip("Turn the page with the selector under LT + RT or a button assigned under Other buttons. Hold for page 2 and Hold for page 3 return to page 1 when released. Untick it to keep the bar on one page, the one picked under Page below. Nothing turns it then."), "pages")
+	y = Check(panel, left, y, "Pages", PageTip("Turn the page with the selector under LT + RT or a button assigned under Other buttons. Hold for page 2 and Hold for page 3 show their page while held and go back to the page you were on when released. Untick it to keep the bar on one page, the one picked under Page below. Nothing turns it then."), "pages")
 	y = Check(panel, left, y, "Page selector on the bar", PageTip("The small plate under the LT + RT set that shows the page and turns it. Untick it to take it off the bar: the page can still be turned by a button you gave that job."), "showPager")
 	y = Choice(panel, left, y, "Page", PageTip("Which of the three controller-bar pages the bar shows. Each page has its own buttons. With Pages ticked, the selector under the LT + RT set turns the page as well, in a fight too, and so does any button you give that job under Other buttons."), PAGES,
 		function() return ns.db.page end, function(value) Set("page", value) end)
@@ -1110,9 +1110,9 @@ local function PrintStatus()
 	ns.Print(("Page %d of %d (pages: %s, page selector: %s). Class: %s. Changes with your stance or form (setting: %s): %s"):format(Layout.GetPage(), Layout.GetStoredPages(),
 		db.pages and "on" or "off", db.showPager and "shown" or "hidden", tostring(class), db.stanceSet, Layout.DescribeStance()))
 	local pageKeys = ns.Bindings.PAGE_COMMANDS
-	ns.Print(("Page buttons: next page is on %s, previous page on %s. Hold for page 2: %s. Hold for page 3: %s."):format(
+	ns.Print(("Page buttons: next page is on %s, previous page on %s. Hold for page 2: %s. Hold for page 3: %s. A held page gives way to page %d again, the page you are on to stay."):format(
 		GetBindingKey(pageKeys.next) or "no button", GetBindingKey(pageKeys.prev) or "no button",
-		GetBindingKey(pageKeys.hold2) or "no button", GetBindingKey(pageKeys.hold3) or "no button"))
+		GetBindingKey(pageKeys.hold2) or "no button", GetBindingKey(pageKeys.hold3) or "no button", Layout.GetHomePage()))
 	local held = {}
 	for index, modifier in ipairs(HOLD_MODIFIERS) do
 		held[index] = ("%s %s"):format(modifier, ns.CVars:GetCombinationButton(modifier) or "none")

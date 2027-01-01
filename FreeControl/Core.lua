@@ -556,9 +556,12 @@ end
 -- regular action bars as the slots there is only one, and the saved page is kept for later.
 function ns.OnPageShown(page)
 	ns.Bars:OnPageChanged(page)
-	-- A reload or logout with a bumper still down must not leave the temporary page selected.
+	-- A page shown for as long as a button is held is a visit, and nothing of it is remembered:
+	-- the page to stay on is still the one the player was on, and that is where a reload or a
+	-- logout with the button still down comes back to. (Up to 1.10.8 that was page 1, and the
+	-- visit put page 1 in the settings.)
 	if ns.Bindings.header:GetAttribute("fc-held-page") then
-		page = 1
+		return
 	end
 	if ns.Layout.GetPageCount() > 1 and ns.db.page ~= page then
 		ns.db.page = page

@@ -593,14 +593,21 @@ function Layout.GetPageCount()
 	return ns.db.pages and Layout.GetStoredPages() or 1
 end
 
--- Only a persistent selection is saved. While a button is down the secure header owns the page.
+-- The page the bar is on to stay: the one picked last with the selector, a page button or the
+-- settings. It is the one saved, and the one a held page gives way to when its button is let go.
+function Layout.GetHomePage()
+	local page = ns.db.page
+	return page <= Layout.GetStoredPages() and page or 1
+end
+
+-- The page being shown. While a hold button is down that is its page, which the secure header
+-- owns; nothing of it is saved.
 function Layout.GetPage()
 	local header = ns.Bindings.header
 	if header and header:GetAttribute("fc-held-page") then
 		return header:GetAttribute("fc-held-page")
 	end
-	local page = ns.db.page
-	return page <= Layout.GetStoredPages() and page or 1
+	return Layout.GetHomePage()
 end
 
 -- Action slot a button shows on a page (the one being shown, if none is given), outside any stance.

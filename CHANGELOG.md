@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.10.9
+
+- **Hold for page 2 and Hold for page 3 go back to the page you were on.** Up to 1.10.8, letting go of one always went back to page 1. Now the bar returns to whichever page it was on when you pressed: hold for page 2 from page 3 and you are back on page 3. So two sets of spells can each have a page to live on, one talent spec on page 1 and the other on page 3, say, with page 2 as the page both reach for.
+- The page you are on to stay is the one picked last with the selector under LT + RT, a Next page or Previous page button, the Page setting or `/fc page 3`. With three pages, Previous page goes from page 1 straight to page 3 and Next page from page 3 straight to page 1. It is remembered for the next login as before.
+- Fixed with it: while a hold button was down, page 1 was written into your settings as the page to stay on. A reload, a logout or a changed setting in that moment left the bar on page 1 whatever page you had been on. Nothing of a held page is saved now.
+- `/fc status`: the line "Page buttons" ends with the page a held page gives way to.
+
 ## v1.10.8
 
 - `/fc status` now says which call it was when the game refuses something FreeControl asked for. Until now it could only repeat the game's own name for the call, and on this game that name is `UNKNOWN()` whatever the call was, so a line such as "The game refused to let FreeControl call UNKNOWN()" told nobody anything. Two lines now follow it: when it happened (how long after login, in a fight or out of one, what FreeControl was doing), and where it was asked from, as the lines of code that led to it. If you see that error, a screenshot of those lines is all a report needs.
